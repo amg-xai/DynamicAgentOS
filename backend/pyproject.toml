@@ -40,3 +40,16 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.11"
 strict = true
 files = ["src"]
+
+[tool.ruff.lint.per-file-ignores]
+# Legacy chat/automation layer carries long prompt strings and SQL; new code stays at 100.
+"src/agentos/adapters/chat_storage.py" = ["E501"]
+"src/agentos/adapters/dynamic_tools.py" = ["E501"]
+"src/agentos/adapters/groq_adapter.py" = ["E501"]
+"src/agentos/services/grocery_planner.py" = ["E501"]
+"src/agentos/services/multi_agent_system.py" = ["E501"]
+
+[[tool.mypy.overrides]]
+# Optional, untyped third-party helpers used only by the legacy chat layer.
+module = ["ddgs", "duckduckgo_search", "playwright.*"]
+ignore_missing_imports = true

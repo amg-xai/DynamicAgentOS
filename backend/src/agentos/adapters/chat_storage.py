@@ -3,15 +3,15 @@
 import json
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 class ChatStorage:
     """Manages chat session and message records inside the local SQLite database."""
 
-    def __init__(self, db_path: Optional[Path] = None) -> None:
+    def __init__(self, db_path: Path | None = None) -> None:
         if db_path is None:
             self.db_path = Path(".agentos/agentos.sqlite3")
         else:
@@ -61,7 +61,7 @@ class ChatStorage:
                 """
             )
 
-    def list_sessions(self) -> List[Dict[str, Any]]:
+    def list_sessions(self) -> list[dict[str, Any]]:
         """List all chat sessions with their message count and latest message timestamp."""
         with closing(self._connect()) as conn:
             query = """
@@ -79,16 +79,18 @@ class ChatStorage:
             rows = conn.execute(query).fetchall()
             results = []
             for r in rows:
-                results.append({
-                    "id": r["id"],
-                    "title": r["title"],
-                    "createdAt": r["created_at"],
-                    "updatedAt": r["updated_at"],
-                    "messageCount": r["message_count"],
-                })
+                results.append(
+                    {
+                        "id": r["id"],
+                        "title": r["title"],
+                        "createdAt": r["created_at"],
+                        "updatedAt": r["updated_at"],
+                        "messageCount": r["message_count"],
+                    }
+                )
             return results
 
-    def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
         """Fetch a full session with all ordered messages and parsed traces."""
         with closing(self._connect()) as conn:
             s_row = conn.execute(
@@ -116,15 +118,17 @@ class ChatStorage:
                         trace = json.loads(m["trace_json"])
                     except Exception:
                         trace = []
-                messages.append({
-                    "id": m["id"],
-                    "role": m["role"],
-                    "content": m["content"],
-                    "agent": m["agent"],
-                    "model": m["model"],
-                    "trace": trace,
-                    "timestamp": m["timestamp"],
-                })
+                messages.append(
+                    {
+                        "id": m["id"],
+                        "role": m["role"],
+                        "content": m["content"],
+                        "agent": m["agent"],
+                        "model": m["model"],
+                        "trace": trace,
+                        "timestamp": m["timestamp"],
+                    }
+                )
 
             return {
                 "id": s_row["id"],
@@ -134,9 +138,15 @@ class ChatStorage:
                 "messages": messages,
             }
 
-    def save_session_meta(self, session_id: str, title: str, created_at: Optional[str] = None, updated_at: Optional[str] = None) -> None:
+    def save_session_meta(
+        self,
+        session_id: str,
+        title: str,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+    ) -> None:
         """Upsert session metadata."""
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         c_at = created_at or now_iso
         u_at = updated_at or now_iso
         with closing(self._connect()) as conn, conn:
@@ -151,9 +161,9 @@ class ChatStorage:
                 (session_id, title, c_at, u_at),
             )
 
-    def save_message(self, session_id: str, msg: Dict[str, Any]) -> None:
+    def save_message(self, session_id: str, msg: dict[str, Any]) -> None:
         """Insert or replace a message for a session, updating session updated_at."""
-        msg_id = str(msg.get("id") or datetime.now(timezone.utc).timestamp())
+        msg_id = str(msg.get("id") or datetime.now(UTC).timestamp())
         role = str(msg.get("role", "user"))
         content = str(msg.get("content", ""))
         agent = msg.get("agent")
@@ -161,7 +171,7 @@ class ChatStorage:
         timestamp = str(msg.get("timestamp") or "")
         trace = msg.get("trace")
         trace_json = json.dumps(trace) if trace else None
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
 
         with closing(self._connect()) as conn, conn:
             # Ensure session exists
@@ -186,15 +196,15 @@ class ChatStorage:
                 (now_iso, session_id),
             )
 
-    def save_full_session(self, session: Dict[str, Any]) -> None:
+    def save_full_session(self, session: dict[str, Any]) -> None:
         """Atomically upsert a session and all its messages."""
         session_id = str(session.get("id", ""))
         if not session_id:
             return
 
         title = str(session.get("title", "New Conversation"))
-        created_at = str(session.get("createdAt") or datetime.now(timezone.utc).isoformat())
-        updated_at = str(session.get("updatedAt") or datetime.now(timezone.utc).isoformat())
+        created_at = str(session.get("createdAt") or datetime.now(UTC).isoformat())
+        updated_at = str(session.get("updatedAt") or datetime.now(UTC).isoformat())
         messages = session.get("messages", [])
 
         with closing(self._connect()) as conn, conn:
@@ -226,10 +236,20 @@ class ChatStorage:
                     INSERT OR REPLACE INTO chat_messages (id, session_id, role, content, agent, model, trace_json, timestamp, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (msg_id, session_id, role, content, agent, model, trace_json, timestamp, created_msg),
+                    (
+                        msg_id,
+                        session_id,
+                        role,
+                        content,
+                        agent,
+                        model,
+                        trace_json,
+                        timestamp,
+                        created_msg,
+                    ),
                 )
 
-    def sync_all_sessions(self, sessions: List[Dict[str, Any]]) -> None:
+    def sync_all_sessions(self, sessions: list[dict[str, Any]]) -> None:
         """Batch save multiple sessions from the client."""
         for s in sessions:
             if isinstance(s, dict) and s.get("id"):
@@ -241,7 +261,7 @@ class ChatStorage:
             cursor = conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
             return cursor.rowcount > 0
 
-    def get_all_full_sessions(self) -> List[Dict[str, Any]]:
+    def get_all_full_sessions(self) -> list[dict[str, Any]]:
         """Return all sessions with full message lists (for frontend restoration)."""
         session_metas = self.list_sessions()
         full_sessions = []

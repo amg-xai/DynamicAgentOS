@@ -4,25 +4,33 @@ Supports scheduled recurring checks (e.g. git status, test runs, health audits)
 running in background worker threads without blocking the main event loop.
 """
 
+import os
+import shlex
+import subprocess
 import threading
 import time
 import uuid
-import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
+
+READ_ONLY_COMMANDS = frozenset({"git status -s"})
+
+
+def custom_commands_enabled() -> bool:
+    return os.environ.get("AGENTOS_ENABLE_SHELL_WATCHERS") == "1"
 
 
 class BackgroundWatcherService:
     """Manages scheduled background automation tasks and records execution history."""
 
-    def __init__(self, workspace_root: Optional[Path] = None):
+    def __init__(self, workspace_root: Path | None = None):
         self.root = (workspace_root or Path.cwd()).resolve()
-        self._watchers: Dict[str, Dict[str, Any]] = {}
-        self._history: List[Dict[str, Any]] = []
+        self._watchers: dict[str, dict[str, Any]] = {}
+        self._history: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
         # Add default recommended watchers
         self.add_watcher(
@@ -54,7 +62,9 @@ class BackgroundWatcherService:
                     interval = w.get("interval_seconds", 60)
                     if now - last_run >= interval:
                         w["last_run_timestamp"] = now
-                        threading.Thread(target=self._execute_watcher, args=(wid,), daemon=True).start()
+                        threading.Thread(
+                            target=self._execute_watcher, args=(wid,), daemon=True
+                        ).start()
 
     def _execute_watcher(self, watcher_id: str) -> None:
         with self._lock:
@@ -64,14 +74,12 @@ class BackgroundWatcherService:
             command = w["command"]
             name = w["name"]
 
-        start_time = datetime.now().isoformat()
         try:
             res = subprocess.run(
-                command,
-                shell=True,
+                shlex.split(command, posix=True),
+                shell=False,
                 cwd=str(self.root),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 text=True,
                 timeout=60,
             )
@@ -107,6 +115,11 @@ class BackgroundWatcherService:
         enabled: bool = True,
         description: str = "",
     ) -> str:
+        if command not in READ_ONLY_COMMANDS and not custom_commands_enabled():
+            raise PermissionError(
+                "Custom watcher commands are disabled. Use a standing mission, or set "
+                "AGENTOS_ENABLE_SHELL_WATCHERS=1 to allow local commands (never via a shell)."
+            )
         wid = str(uuid.uuid4())[:8]
         with self._lock:
             self._watchers[wid] = {
@@ -123,11 +136,11 @@ class BackgroundWatcherService:
             }
         return wid
 
-    def toggle_watcher(self, watcher_id: str) -> Optional[bool]:
+    def toggle_watcher(self, watcher_id: str) -> bool | None:
         with self._lock:
             if watcher_id in self._watchers:
                 self._watchers[watcher_id]["enabled"] = not self._watchers[watcher_id]["enabled"]
-                return self._watchers[watcher_id]["enabled"]
+                return bool(self._watchers[watcher_id]["enabled"])
         return None
 
     def delete_watcher(self, watcher_id: str) -> bool:
@@ -140,10 +153,10 @@ class BackgroundWatcherService:
     def trigger_now(self, watcher_id: str) -> None:
         threading.Thread(target=self._execute_watcher, args=(watcher_id,), daemon=True).start()
 
-    def list_watchers(self) -> List[Dict[str, Any]]:
+    def list_watchers(self) -> list[dict[str, Any]]:
         with self._lock:
             return list(self._watchers.values())
 
-    def get_history(self) -> List[Dict[str, Any]]:
+    def get_history(self) -> list[dict[str, Any]]:
         with self._lock:
             return list(reversed(self._history))

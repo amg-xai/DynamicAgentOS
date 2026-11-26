@@ -110,19 +110,31 @@ class ModelSettings(Definition):
             raise ValueError("Unknown model provider")
         endpoint = os.environ.get(
             "AGENTOS_MODEL_URL",
-            "http://127.0.0.1:11434" if provider == "ollama" else ("https://api.groq.com/openai/v1" if provider == "groq" else "https://api.openai.com/v1"),
+            "http://127.0.0.1:11434"
+            if provider == "ollama"
+            else (
+                "https://api.groq.com/openai/v1"
+                if provider == "groq"
+                else "https://api.openai.com/v1"
+            ),
         )
         key = (
             None
             if provider == "ollama"
-            else (os.environ.get("AGENTOS_MODEL_KEY") or os.environ.get("GROQ_API_KEY") or os.environ.get("OPENAI_API_KEY"))
+            else (
+                os.environ.get("AGENTOS_MODEL_KEY")
+                or os.environ.get("GROQ_API_KEY")
+                or os.environ.get("OPENAI_API_KEY")
+            )
         )
         if urlsplit(endpoint).hostname == "api.openai.com" and not key:
             return None
         policy_path = os.environ.get("AGENTOS_LIVE_REQUEST_POLICY")
         ledger_path = os.environ.get("AGENTOS_LIVE_REQUEST_LEDGER")
         return cls(
-            provider="ollama" if provider == "ollama" else ("groq" if provider == "groq" else "responses"),
+            provider="ollama"
+            if provider == "ollama"
+            else ("groq" if provider == "groq" else "responses"),
             model=model,
             base_url=endpoint,
             api_key=SecretStr(key) if key else None,

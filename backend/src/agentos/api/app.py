@@ -1,7 +1,7 @@
 """Local discovery and mission API. Remote access is not supported."""
 
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -524,9 +524,10 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok", "capability": "discovery"}
 
-    from agentos.services.multi_agent_system import MultiAgentSystem
-    from agentos.services.background_watcher import BackgroundWatcherService
     from agentos.adapters.chat_storage import ChatStorage
+    from agentos.services.background_watcher import BackgroundWatcherService
+    from agentos.services.multi_agent_system import MultiAgentSystem
+
     multi_agent = MultiAgentSystem()
     watcher_service = BackgroundWatcherService(workspace_root=root)
     chat_storage = ChatStorage(repository.path)
@@ -554,7 +555,7 @@ def create_app(
                 chat_storage.sync_all_sessions(sessions)
             return {"status": "ok", "saved_count": len(sessions)}
         except Exception as e:
-            raise HTTPException(500, f"Failed to sync sessions: {e}")
+            raise HTTPException(500, f"Failed to sync sessions: {e}") from e
 
     @app.post("/api/chat/sessions")
     async def save_chat_session_endpoint(request: Request) -> dict[str, object]:
@@ -563,7 +564,7 @@ def create_app(
             chat_storage.save_full_session(body)
             return {"status": "ok", "session_id": body.get("id")}
         except Exception as e:
-            raise HTTPException(500, f"Failed to save session: {e}")
+            raise HTTPException(500, f"Failed to save session: {e}") from e
 
     @app.post("/api/chat/sessions/{session_id}/messages")
     async def save_chat_message_endpoint(session_id: str, request: Request) -> dict[str, object]:
@@ -572,7 +573,7 @@ def create_app(
             chat_storage.save_message(session_id, msg)
             return {"status": "ok"}
         except Exception as e:
-            raise HTTPException(500, f"Failed to save message: {e}")
+            raise HTTPException(500, f"Failed to save message: {e}") from e
 
     @app.delete("/api/chat/sessions/{session_id}")
     def delete_chat_session_endpoint(session_id: str) -> dict[str, object]:
@@ -593,27 +594,35 @@ def create_app(
                 return JSONResponse(status_code=400, content={"error": "Message is required"})
 
             import datetime
+
             if session_id:
-                chat_storage.save_message(session_id, {
-                    "id": str(datetime.datetime.now().timestamp()),
-                    "role": "user",
-                    "content": message,
-                    "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
-                })
+                chat_storage.save_message(
+                    session_id,
+                    {
+                        "id": str(datetime.datetime.now().timestamp()),
+                        "role": "user",
+                        "content": message,
+                        "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
+                    },
+                )
 
             import asyncio
+
             result = await asyncio.to_thread(multi_agent.execute_goal, message, role, 6, history)
 
             if session_id and isinstance(result, dict):
-                chat_storage.save_message(session_id, {
-                    "id": f"asst_{int(datetime.datetime.now().timestamp() * 1000)}",
-                    "role": "assistant",
-                    "content": result.get("content", ""),
-                    "agent": result.get("agent", role or "supervisor"),
-                    "model": result.get("model", ""),
-                    "trace": result.get("trace", []),
-                    "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
-                })
+                chat_storage.save_message(
+                    session_id,
+                    {
+                        "id": f"asst_{int(datetime.datetime.now().timestamp() * 1000)}",
+                        "role": "assistant",
+                        "content": result.get("content", ""),
+                        "agent": result.get("agent", role or "supervisor"),
+                        "model": result.get("model", ""),
+                        "trace": result.get("trace", []),
+                        "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
+                    },
+                )
 
             return JSONResponse(content=result)
         except Exception as e:
@@ -637,16 +646,20 @@ def create_app(
 
         if session_id and message:
             import datetime
-            chat_storage.save_message(session_id, {
-                "id": user_msg_id or str(datetime.datetime.now().timestamp()),
-                "role": "user",
-                "content": message,
-                "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
-            })
 
-        def sse_generator():
+            chat_storage.save_message(
+                session_id,
+                {
+                    "id": user_msg_id or str(datetime.datetime.now().timestamp()),
+                    "role": "user",
+                    "content": message,
+                    "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
+                },
+            )
+
+        def sse_generator() -> Iterator[str]:
             accumulated_reply = ""
-            accumulated_trace = []
+            accumulated_trace: list[object] = []
             try:
                 for chunk_str in multi_agent.execute_goal_stream(
                     goal=message,
@@ -658,6 +671,7 @@ def create_app(
                     if chunk_str.startswith("data:"):
                         try:
                             import json
+
                             raw_json = chunk_str[5:].strip()
                             ev = json.loads(raw_json)
                             if ev.get("type") == "delta":
@@ -668,20 +682,28 @@ def create_app(
                                 model_name = ev.get("model") or engine
                                 if session_id:
                                     import datetime
-                                    chat_storage.save_message(session_id, {
-                                        "id": f"asst_{int(datetime.datetime.now().timestamp() * 1000)}",
-                                        "role": "assistant",
-                                        "content": final_reply,
-                                        "agent": role or "supervisor",
-                                        "model": model_name,
-                                        "trace": final_trace,
-                                        "timestamp": datetime.datetime.now().strftime("%I:%M %p"),
-                                    })
+
+                                    chat_storage.save_message(
+                                        session_id,
+                                        {
+                                            "id": "asst_"
+                                            + str(int(datetime.datetime.now().timestamp() * 1000)),
+                                            "role": "assistant",
+                                            "content": final_reply,
+                                            "agent": role or "supervisor",
+                                            "model": model_name,
+                                            "trace": final_trace,
+                                            "timestamp": datetime.datetime.now().strftime(
+                                                "%I:%M %p"
+                                            ),
+                                        },
+                                    )
                         except Exception:
                             pass
                     yield chunk_str
             except Exception as err:
                 import json
+
                 yield f"data: {json.dumps({'type': 'error', 'error': str(err)})}\n\n"
 
         return StreamingResponse(sse_generator(), media_type="text/event-stream")
@@ -689,6 +711,7 @@ def create_app(
     @app.get("/api/engines")
     async def engines_endpoint() -> dict[str, object]:
         import httpx
+
         groq_key = os.environ.get("GROQ_API_KEY") or os.environ.get("AGENTOS_MODEL_KEY") or ""
         ollama_online = False
         ollama_models: list[str] = []
@@ -698,7 +721,9 @@ def create_app(
                 if res.status_code == 200:
                     ollama_online = True
                     tags = res.json()
-                    ollama_models = [m.get("name", "") for m in tags.get("models", []) if m.get("name")]
+                    ollama_models = [
+                        m.get("name", "") for m in tags.get("models", []) if m.get("name")
+                    ]
         except Exception:
             ollama_online = False
 
@@ -728,7 +753,11 @@ def create_app(
         interval = int(body.get("interval_seconds", 180))
         if not command:
             raise HTTPException(status_code=400, detail="Command is required")
-        wid = watcher_service.add_watcher(name=name, command=command, interval_seconds=interval)
+        try:
+            require_operator(role)
+            wid = watcher_service.add_watcher(name=name, command=command, interval_seconds=interval)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from None
         return {"status": "created", "id": wid}
 
     @app.post("/api/watchers/{wid}/toggle")

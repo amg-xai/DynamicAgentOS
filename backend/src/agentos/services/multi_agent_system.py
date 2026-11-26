@@ -6,7 +6,9 @@ Combines concepts from:
 - Yadeesht/Personal-Assistant-Agent (Multi-Agent Routing & Specialized Roles)
 """
 
-from typing import Any, Dict, List, Optional
+from collections.abc import Iterator
+from typing import Any
+
 from agentos.adapters.dynamic_tools import DynamicTools
 from agentos.adapters.groq_adapter import GroqAgentEngine
 
@@ -16,8 +18,8 @@ class MultiAgentSystem:
 
     def __init__(
         self,
-        engine: Optional[GroqAgentEngine] = None,
-        tools: Optional[DynamicTools] = None,
+        engine: GroqAgentEngine | None = None,
+        tools: DynamicTools | None = None,
     ):
         self.tools = tools or DynamicTools()
         self.engine = engine or GroqAgentEngine(tools=self.tools)
@@ -25,23 +27,74 @@ class MultiAgentSystem:
     def route_request(self, user_prompt: str) -> str:
         """Route user request to the most appropriate specialized agent."""
         lower = user_prompt.lower()
-        if any(w in lower for w in [
-            "grocery", "groceries", "blinkit", "breakfast", "lunch", "dinner",
-            "ingredient", "ingredients", "cart me", "cart mein", "dishes", "dish",
-            "rashan", "sabzi", "meal plan", "khana", "recipe"
-        ]):
+        if any(
+            w in lower
+            for w in [
+                "grocery",
+                "groceries",
+                "blinkit",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "ingredient",
+                "ingredients",
+                "cart me",
+                "cart mein",
+                "dishes",
+                "dish",
+                "rashan",
+                "sabzi",
+                "meal plan",
+                "khana",
+                "recipe",
+            ]
+        ):
             return "grocery_chef"
-        if any(w in lower for w in [
-            "create project", "create a project", "build project", "build an app", "create an app",
-            "make an app", "create a", "build a", "scaffold", "management system", "system bana",
-            "bana do", "project bana", "app bana", "folder bana", "student management"
-        ]):
+        if any(
+            w in lower
+            for w in [
+                "create project",
+                "create a project",
+                "build project",
+                "build an app",
+                "create an app",
+                "make an app",
+                "create a",
+                "build a",
+                "scaffold",
+                "management system",
+                "system bana",
+                "bana do",
+                "project bana",
+                "app bana",
+                "folder bana",
+                "student management",
+            ]
+        ):
             return "project_architect"
-        if any(w in lower for w in ["search", "google", "find online", "lookup", "documentation", "docs for"]):
+        if any(
+            w in lower
+            for w in ["search", "google", "find online", "lookup", "documentation", "docs for"]
+        ):
             return "web_researcher"
-        if any(w in lower for w in ["terminal", "bash", "command", "run test", "git", "status", "exec"]):
+        if any(
+            w in lower for w in ["terminal", "bash", "command", "run test", "git", "status", "exec"]
+        ):
             return "system_operator"
-        if any(w in lower for w in ["file", "code", "read", "write", "patch", "edit", "directory", "function", "find vide"]):
+        if any(
+            w in lower
+            for w in [
+                "file",
+                "code",
+                "read",
+                "write",
+                "patch",
+                "edit",
+                "directory",
+                "function",
+                "find vide",
+            ]
+        ):
             return "file_engineer"
         if any(w in lower for w in ["verify", "check", "audit", "review", "test report"]):
             return "verifier"
@@ -50,13 +103,13 @@ class MultiAgentSystem:
     def execute_goal(
         self,
         goal: str,
-        role_override: Optional[str] = None,
+        role_override: str | None = None,
         max_iterations: int = 6,
-        history: Optional[List[Dict[str, str]]] = None,
-    ) -> Dict[str, Any]:
+        history: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
         """Execute a user goal through the multi-agent pipeline."""
         assigned_role = role_override or self.route_request(goal)
-        
+
         result = self.engine.run_agent(
             user_prompt=goal,
             system_role=assigned_role,
@@ -80,12 +133,12 @@ class MultiAgentSystem:
     def execute_goal_stream(
         self,
         goal: str,
-        role_override: Optional[str] = None,
+        role_override: str | None = None,
         max_iterations: int = 6,
-        history: Optional[List[Dict[str, str]]] = None,
+        history: list[dict[str, str]] | None = None,
         engine: str = "groq",
         ollama_model: str = "llama3.2",
-    ):
+    ) -> Iterator[str]:
         """Execute a goal and yield live SSE streaming events."""
         assigned_role = role_override or self.route_request(goal)
         yield from self.engine.run_agent_stream(
@@ -96,4 +149,3 @@ class MultiAgentSystem:
             engine=engine,
             ollama_model=ollama_model,
         )
-

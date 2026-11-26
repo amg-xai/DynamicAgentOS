@@ -6,12 +6,15 @@ Supports:
 - Autonomous Tool-Calling / ReAct loop
 """
 
-import os
 import json
-import urllib.request
+import os
 import urllib.error
-from typing import Any, Dict, List, Optional
+import urllib.request
+from collections.abc import Iterator
+from typing import Any, cast
+
 from dotenv import load_dotenv
+
 from agentos.adapters.dynamic_tools import DynamicTools
 
 load_dotenv()
@@ -25,24 +28,22 @@ class GroqAgentEngine:
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model: Optional[str] = None,
-        tools: Optional[DynamicTools] = None,
+        api_key: str | None = None,
+        model: str | None = None,
+        tools: DynamicTools | None = None,
     ):
         self.api_key = (
-            api_key
-            or os.environ.get("GROQ_API_KEY")
-            or os.environ.get("AGENTOS_MODEL_KEY")
-            or ""
+            api_key or os.environ.get("GROQ_API_KEY") or os.environ.get("AGENTOS_MODEL_KEY") or ""
         ).strip()
         self.model = model or os.environ.get("AGENTOS_MODEL") or DEFAULT_GROQ_MODEL
         self.tools = tools or DynamicTools()
 
-    def _salvage_failed_tool_call(self, raw: str) -> Optional[Dict[str, Any]]:
+    def _salvage_failed_tool_call(self, raw: str) -> dict[str, Any] | None:
         """Attempt to salvage a truncated or unparsed tool call from Groq's failed_generation."""
         if not raw or not isinstance(raw, str):
             return None
         import re
+
         raw = raw.strip()
         name_match = re.search(r'"name"\s*:\s*"([^"]+)"', raw)
         fn_name = name_match.group(1) if name_match else ""
@@ -50,7 +51,7 @@ class GroqAgentEngine:
             return None
 
         # 1. Try appending closing tokens directly
-        candidates = ["", '"', '"}', '"]}', '"}]}', '"}]}}', '}}', ']}', ']}}']
+        candidates = ["", '"', '"}', '"]}', '"}]}', '"}]}}', "}}", "]}", "]}}"]
         for suffix in candidates:
             try:
                 candidate = raw + suffix
@@ -77,7 +78,7 @@ class GroqAgentEngine:
 
         return None
 
-    def _wrap_tool_call_response(self, fn_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    def _wrap_tool_call_response(self, fn_name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Wrap salvaged function name and arguments into OpenAI/Groq response format."""
         return {
             "id": "salvaged_generation",
@@ -104,16 +105,16 @@ class GroqAgentEngine:
 
     def _call_groq_api(
         self,
-        messages: List[Dict[str, Any]],
-        tools_schema: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools_schema: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
         temperature: float = 0.2,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Send raw chat completion request to Groq."""
         if not self.api_key:
             raise ValueError("GROQ_API_KEY is not configured in .env or environment")
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "max_tokens": max_tokens,
@@ -134,169 +135,192 @@ class GroqAgentEngine:
             data=data_bytes,
         )
 
+        http_error: urllib.error.HTTPError | None = None
+        err_msg = ""
         for attempt in range(3):
             try:
                 with urllib.request.urlopen(req, timeout=45) as response:
-                    return json.loads(response.read().decode("utf-8"))
-            except urllib.error.HTTPError as e:
-                err_msg = e.read().decode("utf-8", errors="ignore")
+                    return cast(dict[str, Any], json.loads(response.read().decode("utf-8")))
+            except urllib.error.HTTPError as exc:
+                http_error = exc
+                err_msg = exc.read().decode("utf-8", errors="ignore")
                 break
-            except Exception as conn_err:
+            except Exception:
                 if attempt < 2:
                     import time
+
                     time.sleep(1.0)
                     continue
-                raise conn_err
-        else:
+                raise
+        if http_error is None:
             raise RuntimeError("Request failed after retries")
+        e = http_error
 
-            # If 400 tool_use_failed (truncated JSON generation in tool arguments), salvage or recover
-            if e.code == 400 and ("tool_use_failed" in err_msg or "Failed to parse tool call arguments" in err_msg):
-                try:
-                    err_json = json.loads(err_msg)
-                    failed_gen = err_json.get("error", {}).get("failed_generation", "")
-                except Exception:
-                    failed_gen = ""
+        # If 400 tool_use_failed (truncated JSON generation in tool arguments), salvage or recover
+        if e.code == 400 and (
+            "tool_use_failed" in err_msg or "Failed to parse tool call arguments" in err_msg
+        ):
+            try:
+                err_json = json.loads(err_msg)
+                failed_gen = err_json.get("error", {}).get("failed_generation", "")
+            except Exception:
+                failed_gen = ""
 
-                salvaged = self._salvage_failed_tool_call(failed_gen)
-                if salvaged:
-                    return salvaged
+            salvaged = self._salvage_failed_tool_call(failed_gen)
+            if salvaged:
+                return salvaged
 
-                # If cannot salvage, ask model to split actions into smaller tool calls
-                retry_messages = list(messages)
-                retry_messages.append({
+            # If cannot salvage, ask model to split actions into smaller tool calls
+            retry_messages = list(messages)
+            retry_messages.append(
+                {
                     "role": "user",
                     "content": (
                         "Your previous tool call arguments were cut off or too large. "
                         "Please perform the task using separate smaller tool calls: "
                         "create the folder first with create_directory, then create files individually with write_file."
                     ),
-                })
-                payload["messages"] = retry_messages
-                payload["max_tokens"] = 3500
-                retry_bytes = json.dumps(payload).encode("utf-8")
-                retry_req = urllib.request.Request(
-                    GROQ_API_URL,
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                        "Content-Type": "application/json",
-                    },
-                    data=retry_bytes,
-                )
-                try:
-                    with urllib.request.urlopen(retry_req, timeout=45) as retry_res:
-                        return json.loads(retry_res.read().decode("utf-8"))
-                except urllib.error.HTTPError as re_400:
-                    err_msg = re_400.read().decode("utf-8", errors="ignore")
+                }
+            )
+            payload["messages"] = retry_messages
+            payload["max_tokens"] = 3500
+            retry_bytes = json.dumps(payload).encode("utf-8")
+            retry_req = urllib.request.Request(
+                GROQ_API_URL,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                    "Content-Type": "application/json",
+                },
+                data=retry_bytes,
+            )
+            try:
+                with urllib.request.urlopen(retry_req, timeout=45) as retry_res:
+                    return cast(dict[str, Any], json.loads(retry_res.read().decode("utf-8")))
+            except urllib.error.HTTPError as re_400:
+                err_msg = re_400.read().decode("utf-8", errors="ignore")
 
-            # If 413 or rate_limit_exceeded (TPM limit exceeded), reduce max_tokens and trim history
-            if e.code == 413 or "rate_limit_exceeded" in err_msg or "TPM" in err_msg:
-                reduced_tokens = 1000
-                payload["max_tokens"] = reduced_tokens
-                if len(messages) > 3:
-                    payload["messages"] = [messages[0]] + messages[-3:]
-                retry_bytes = json.dumps(payload).encode("utf-8")
-                retry_req = urllib.request.Request(
-                    GROQ_API_URL,
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                        "Content-Type": "application/json",
-                    },
-                    data=retry_bytes,
-                )
-                try:
-                    with urllib.request.urlopen(retry_req, timeout=45) as retry_res:
-                        return json.loads(retry_res.read().decode("utf-8"))
-                except urllib.error.HTTPError as re:
-                    err_msg = re.read().decode("utf-8", errors="ignore")
+        # If 413 or rate_limit_exceeded (TPM limit exceeded), reduce max_tokens and trim history
+        if e.code == 413 or "rate_limit_exceeded" in err_msg or "TPM" in err_msg:
+            reduced_tokens = 1000
+            payload["max_tokens"] = reduced_tokens
+            if len(messages) > 3:
+                payload["messages"] = [messages[0]] + messages[-3:]
+            retry_bytes = json.dumps(payload).encode("utf-8")
+            retry_req = urllib.request.Request(
+                GROQ_API_URL,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                    "Content-Type": "application/json",
+                },
+                data=retry_bytes,
+            )
+            try:
+                with urllib.request.urlopen(retry_req, timeout=45) as retry_res:
+                    return cast(dict[str, Any], json.loads(retry_res.read().decode("utf-8")))
+            except urllib.error.HTTPError as rate_err:
+                err_msg = rate_err.read().decode("utf-8", errors="ignore")
 
-            # If 429 rate limit exceeded (TPM/RPM limit), wait for the window and retry
-            if e.code == 429 or "rate_limit_exceeded" in err_msg:
-                import time, re
-                wait_time = 4.0
-                match = re.search(r"try again in ([\d.]+)s", err_msg)
-                if match:
-                    wait_time = min(float(match.group(1)) + 1.0, 15.0)
-                time.sleep(wait_time)
-                payload["max_tokens"] = 1000
-                if len(messages) > 3:
-                    payload["messages"] = [messages[0]] + messages[-2:]
-                retry_bytes = json.dumps(payload).encode("utf-8")
-                retry_req = urllib.request.Request(
-                    GROQ_API_URL,
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                        "Content-Type": "application/json",
-                    },
-                    data=retry_bytes,
-                )
-                try:
-                    with urllib.request.urlopen(retry_req, timeout=45) as retry_res:
-                        return json.loads(retry_res.read().decode("utf-8"))
-                except urllib.error.HTTPError as re_err:
-                    err_msg = re_err.read().decode("utf-8", errors="ignore")
+        # If 429 rate limit exceeded (TPM/RPM limit), wait for the window and retry
+        if e.code == 429 or "rate_limit_exceeded" in err_msg:
+            import re
+            import time
 
-            # If server overloaded (5xx), try fallback model
-            if e.code in (500, 502, 503, 504) and self.model != "openai/gpt-oss-20b":
-                self.model = "openai/gpt-oss-20b"
-                payload["model"] = self.model
-                payload["max_tokens"] = min(payload.get("max_tokens", 1500), 1000)
-                data_bytes = json.dumps(payload).encode("utf-8")
-                req = urllib.request.Request(
-                    GROQ_API_URL,
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "User-Agent": "Mozilla/5.0",
-                        "Content-Type": "application/json",
-                    },
-                    data=data_bytes,
-                )
-                try:
-                    with urllib.request.urlopen(req, timeout=45) as fallback_res:
-                        return json.loads(fallback_res.read().decode("utf-8"))
-                except urllib.error.HTTPError as fe:
-                    err_msg = fe.read().decode("utf-8", errors="ignore")
-            raise RuntimeError(f"Groq API Error {e.code}: {err_msg}") from e
+            wait_time = 4.0
+            match = re.search(r"try again in ([\d.]+)s", err_msg)
+            if match:
+                wait_time = min(float(match.group(1)) + 1.0, 15.0)
+            time.sleep(wait_time)
+            payload["max_tokens"] = 1000
+            if len(messages) > 3:
+                payload["messages"] = [messages[0]] + messages[-2:]
+            retry_bytes = json.dumps(payload).encode("utf-8")
+            retry_req = urllib.request.Request(
+                GROQ_API_URL,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                    "Content-Type": "application/json",
+                },
+                data=retry_bytes,
+            )
+            try:
+                with urllib.request.urlopen(retry_req, timeout=45) as retry_res:
+                    return cast(dict[str, Any], json.loads(retry_res.read().decode("utf-8")))
+            except urllib.error.HTTPError as re_err:
+                err_msg = re_err.read().decode("utf-8", errors="ignore")
+
+        # If server overloaded (5xx), try fallback model
+        if e.code in (500, 502, 503, 504) and self.model != "openai/gpt-oss-20b":
+            self.model = "openai/gpt-oss-20b"
+            payload["model"] = self.model
+            payload["max_tokens"] = min(payload.get("max_tokens", 1500), 1000)
+            data_bytes = json.dumps(payload).encode("utf-8")
+            req = urllib.request.Request(
+                GROQ_API_URL,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "User-Agent": "Mozilla/5.0",
+                    "Content-Type": "application/json",
+                },
+                data=data_bytes,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=45) as fallback_res:
+                    return cast(dict[str, Any], json.loads(fallback_res.read().decode("utf-8")))
+            except urllib.error.HTTPError as fe:
+                err_msg = fe.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"Groq API Error {e.code}: {err_msg}") from e
 
     def _generate_smart_suggestions(
         self,
         user_prompt: str,
         reply: str,
         system_role: str,
-        trace_logs: List[Dict[str, Any]],
-    ) -> List[str]:
+        trace_logs: list[dict[str, Any]],
+    ) -> list[str]:
         """Generate 3 contextual next-step prompts based on the current goal and result."""
-        suggestions: List[str] = []
+        suggestions: list[str] = []
         lower_prompt = user_prompt.lower()
 
         # Check tools used in trace
         tools_used = [t.get("tool") for t in trace_logs if t.get("type") == "tool_call"]
 
         # 1. Project creation or file writing
-        if any(t in ("create_project", "write_file", "patch_file") for t in tools_used) or any(w in lower_prompt for w in ["create", "build", "make", "write"]):
+        if any(t in ("create_project", "write_file", "patch_file") for t in tools_used) or any(
+            w in lower_prompt for w in ["create", "build", "make", "write"]
+        ):
             suggestions.append("Check the status and structure of created files")
             suggestions.append("Run tests or syntax verification on the project")
             suggestions.append("Add more features or sample data to this project")
         # 2. Launching Desktop Applications
-        elif "open_application" in tools_used or any(w in lower_prompt for w in ["open", "launch", "calc", "calculator", "notepad", "paint", "chrome"]):
+        elif "open_application" in tools_used or any(
+            w in lower_prompt
+            for w in ["open", "launch", "calc", "calculator", "notepad", "paint", "chrome"]
+        ):
             suggestions.append("Open Notepad on Windows")
             suggestions.append("Open Windows Terminal")
             suggestions.append("Open Windows Settings")
         # 3. Grocery & Blinkit Meal Planning
-        elif "plan_and_order_blinkit_groceries" in tools_used or any(w in lower_prompt for w in ["grocery", "blinkit", "breakfast", "lunch", "dinner", "cart", "rashan"]):
+        elif "plan_and_order_blinkit_groceries" in tools_used or any(
+            w in lower_prompt
+            for w in ["grocery", "blinkit", "breakfast", "lunch", "dinner", "cart", "rashan"]
+        ):
             suggestions.append("Open Blinkit Cart in Google Chrome")
             suggestions.append("Add snacks, fruits & drinks to this list")
             suggestions.append("Plan healthy high-protein meals for tomorrow")
         # 4. Web search
-        elif "web_search" in tools_used or any(w in lower_prompt for w in ["search", "google", "find online", "news", "price", "ipo"]):
+        elif "web_search" in tools_used or any(
+            w in lower_prompt for w in ["search", "google", "find online", "news", "price", "ipo"]
+        ):
             suggestions.append("Summarize key takeaways into bullet points")
             suggestions.append("Save these findings into a local markdown report")
             suggestions.append("Search for recent news or official documentation")
         # 3. Terminal or git commands
-        elif "run_terminal_command" in tools_used or any(w in lower_prompt for w in ["terminal", "git", "test", "run", "status"]):
+        elif "run_terminal_command" in tools_used or any(
+            w in lower_prompt for w in ["terminal", "git", "test", "run", "status"]
+        ):
             suggestions.append("Show git diff of uncommitted changes")
             suggestions.append("Run the test suite with verbose output")
             suggestions.append("Explain any errors or warnings in the terminal output")
@@ -337,8 +361,8 @@ class GroqAgentEngine:
         user_prompt: str,
         system_role: str = "supervisor",
         max_iterations: int = 5,
-        history: Optional[List[Dict[str, str]]] = None,
-    ) -> Dict[str, Any]:
+        history: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
         """Run an autonomous agent loop with tool-calling capabilities and conversation memory."""
 
         system_prompts = {
@@ -410,7 +434,7 @@ class GroqAgentEngine:
         )
 
         sys_msg = f"{base_instruction}\n\nROLE FOCUS: {system_prompts.get(system_role, system_prompts['supervisor'])}"
-        messages: List[Dict[str, Any]] = [
+        messages: list[dict[str, Any]] = [
             {"role": "system", "content": sys_msg},
         ]
 
@@ -425,14 +449,16 @@ class GroqAgentEngine:
         messages.append({"role": "user", "content": user_prompt})
 
         tool_defs = self.tools.get_tool_definitions(role=system_role)
-        trace_logs: List[Dict[str, Any]] = []
+        trace_logs: list[dict[str, Any]] = []
 
-        def _safe_message_window(all_msgs: List[Dict[str, Any]], max_count: int = 10) -> List[Dict[str, Any]]:
+        def _safe_message_window(
+            all_msgs: list[dict[str, Any]], max_count: int = 10
+        ) -> list[dict[str, Any]]:
             """Keep system + recent history and prevent orphaning 'tool' messages without their assistant call."""
             if len(all_msgs) <= max_count:
                 return all_msgs
             head = [all_msgs[0]]
-            tail = all_msgs[-(max_count - 1):]
+            tail = all_msgs[-(max_count - 1) :]
             while tail and tail[0].get("role") == "tool":
                 tail.pop(0)
             return head + tail
@@ -481,32 +507,41 @@ class GroqAgentEngine:
                 except Exception:
                     parsed_args = {}
 
-                trace_logs.append({
-                    "step": step,
-                    "type": "tool_call",
-                    "tool": fn_name,
-                    "arguments": parsed_args,
-                })
+                trace_logs.append(
+                    {
+                        "step": step,
+                        "type": "tool_call",
+                        "tool": fn_name,
+                        "arguments": parsed_args,
+                    }
+                )
 
                 # Execute Tool
                 tool_output = self.tools.execute_tool(fn_name, parsed_args)
                 output_str = json.dumps(tool_output, ensure_ascii=False)
                 if len(output_str) > 3000:
-                    output_str = output_str[:3000] + "\n... [Truncated: output trimmed to preserve TPM allowance]"
+                    output_str = (
+                        output_str[:3000]
+                        + "\n... [Truncated: output trimmed to preserve TPM allowance]"
+                    )
 
-                trace_logs.append({
-                    "step": step,
-                    "type": "tool_result",
-                    "tool": fn_name,
-                    "result_snippet": output_str[:300],
-                })
+                trace_logs.append(
+                    {
+                        "step": step,
+                        "type": "tool_result",
+                        "tool": fn_name,
+                        "result_snippet": output_str[:300],
+                    }
+                )
 
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.get("id", f"call_{step}"),
-                    "name": fn_name,
-                    "content": output_str,
-                })
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_call.get("id", f"call_{step}"),
+                        "name": fn_name,
+                        "content": output_str,
+                    }
+                )
 
         # If reached max iterations without final text, generate final synthesis without tool schema
         final_reply = content
@@ -515,8 +550,12 @@ class GroqAgentEngine:
                 tool_observations = []
                 for t in trace_logs:
                     if t.get("type") == "tool_result":
-                        tool_observations.append(f"- Tool '{t.get('tool')}': {t.get('result_snippet', '')}")
-                obs_text = "\n".join(tool_observations[-6:]) if tool_observations else "No observations"
+                        tool_observations.append(
+                            f"- Tool '{t.get('tool')}': {t.get('result_snippet', '')}"
+                        )
+                obs_text = (
+                    "\n".join(tool_observations[-6:]) if tool_observations else "No observations"
+                )
 
                 final_messages = [
                     {"role": "system", "content": sys_msg},
@@ -557,24 +596,37 @@ class GroqAgentEngine:
         user_prompt: str,
         system_role: str = "supervisor",
         max_iterations: int = 5,
-        history: Optional[List[Dict[str, str]]] = None,
+        history: list[dict[str, str]] | None = None,
         engine: str = "groq",
         ollama_model: str = "llama3.2",
-    ):
+    ) -> Iterator[str]:
         """Run agent loop and yield real-time SSE events for thoughts, tool calls, and text tokens."""
         # 1. Check if offline Ollama is requested
         if engine == "ollama":
             import httpx
+
             ollama_url = "http://127.0.0.1:11434/api/chat"
             yield f"data: {json.dumps({'type': 'thought', 'text': f'Connecting to local offline Ollama ({ollama_model})...'})}\n\n"
             try:
-                ollama_messages = [{"role": "system", "content": f"You are the AgentOS {system_role} agent running 100% offline."}]
+                ollama_messages = [
+                    {
+                        "role": "system",
+                        "content": f"You are the AgentOS {system_role} agent running 100% offline.",
+                    }
+                ]
                 if history:
                     for h in history[-4:]:
-                        ollama_messages.append({"role": h.get("role", "user"), "content": h.get("content", "")})
+                        ollama_messages.append(
+                            {"role": h.get("role", "user"), "content": h.get("content", "")}
+                        )
                 ollama_messages.append({"role": "user", "content": user_prompt})
 
-                with httpx.stream("POST", ollama_url, json={"model": ollama_model, "messages": ollama_messages}, timeout=60.0) as resp:
+                with httpx.stream(
+                    "POST",
+                    ollama_url,
+                    json={"model": ollama_model, "messages": ollama_messages},
+                    timeout=60.0,
+                ) as resp:
                     full_text = ""
                     for line in resp.iter_lines():
                         if line:
@@ -584,7 +636,9 @@ class GroqAgentEngine:
                                 full_text += chunk
                                 yield f"data: {json.dumps({'type': 'delta', 'text': chunk})}\n\n"
 
-                    suggestions = self._generate_smart_suggestions(user_prompt, full_text, system_role, [])
+                    suggestions = self._generate_smart_suggestions(
+                        user_prompt, full_text, system_role, []
+                    )
                     yield f"data: {json.dumps({'type': 'done', 'reply': full_text, 'suggestions': suggestions, 'model': f'ollama/{ollama_model}', 'trace': []})}\n\n"
                     return
             except Exception as e:
@@ -614,7 +668,7 @@ class GroqAgentEngine:
         )
 
         sys_msg = f"{base_instruction}\n\nROLE FOCUS: {system_prompts.get(system_role, system_prompts['supervisor'])}"
-        messages: List[Dict[str, Any]] = [{"role": "system", "content": sys_msg}]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": sys_msg}]
 
         if history:
             for item in history[-6:]:
@@ -625,13 +679,15 @@ class GroqAgentEngine:
 
         messages.append({"role": "user", "content": user_prompt})
         tool_defs = self.tools.get_tool_definitions(role=system_role)
-        trace_logs: List[Dict[str, Any]] = []
+        trace_logs: list[dict[str, Any]] = []
 
-        def _safe_message_window(all_msgs: List[Dict[str, Any]], max_count: int = 10) -> List[Dict[str, Any]]:
+        def _safe_message_window(
+            all_msgs: list[dict[str, Any]], max_count: int = 10
+        ) -> list[dict[str, Any]]:
             if len(all_msgs) <= max_count:
                 return all_msgs
             head = [all_msgs[0]]
-            tail = all_msgs[-(max_count - 1):]
+            tail = all_msgs[-(max_count - 1) :]
             while tail and tail[0].get("role") == "tool":
                 tail.pop(0)
             return head + tail
@@ -657,7 +713,7 @@ class GroqAgentEngine:
                 trace_logs.append({"step": step, "type": "final_answer", "detail": content})
                 chunk_size = 32
                 for i in range(0, len(content), chunk_size):
-                    chunk = content[i:i + chunk_size]
+                    chunk = content[i : i + chunk_size]
                     yield f"data: {json.dumps({'type': 'delta', 'text': chunk})}\n\n"
 
                 suggestions = self._generate_smart_suggestions(
@@ -685,34 +741,43 @@ class GroqAgentEngine:
 
                 yield f"data: {json.dumps({'type': 'tool_call', 'step': step, 'tool': fn_name, 'args': parsed_args})}\n\n"
 
-                trace_logs.append({
-                    "step": step,
-                    "type": "tool_call",
-                    "tool": fn_name,
-                    "arguments": parsed_args,
-                })
+                trace_logs.append(
+                    {
+                        "step": step,
+                        "type": "tool_call",
+                        "tool": fn_name,
+                        "arguments": parsed_args,
+                    }
+                )
 
                 # Execute Tool
                 tool_output = self.tools.execute_tool(fn_name, parsed_args)
                 output_str = json.dumps(tool_output, ensure_ascii=False)
                 if len(output_str) > 3000:
-                    output_str = output_str[:3000] + "\n... [Truncated: output trimmed to preserve TPM allowance]"
+                    output_str = (
+                        output_str[:3000]
+                        + "\n... [Truncated: output trimmed to preserve TPM allowance]"
+                    )
 
                 yield f"data: {json.dumps({'type': 'tool_result', 'step': step, 'tool': fn_name, 'snippet': output_str[:300]})}\n\n"
 
-                trace_logs.append({
-                    "step": step,
-                    "type": "tool_result",
-                    "tool": fn_name,
-                    "result_snippet": output_str[:300],
-                })
+                trace_logs.append(
+                    {
+                        "step": step,
+                        "type": "tool_result",
+                        "tool": fn_name,
+                        "result_snippet": output_str[:300],
+                    }
+                )
 
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.get("id", f"call_{step}"),
-                    "name": fn_name,
-                    "content": output_str,
-                })
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_call.get("id", f"call_{step}"),
+                        "name": fn_name,
+                        "content": output_str,
+                    }
+                )
 
         # Final synthesis
         final_reply = content
@@ -721,8 +786,12 @@ class GroqAgentEngine:
                 tool_observations = []
                 for t in trace_logs:
                     if t.get("type") == "tool_result":
-                        tool_observations.append(f"- Tool '{t.get('tool')}': {t.get('result_snippet', '')}")
-                obs_text = "\n".join(tool_observations[-6:]) if tool_observations else "No observations"
+                        tool_observations.append(
+                            f"- Tool '{t.get('tool')}': {t.get('result_snippet', '')}"
+                        )
+                obs_text = (
+                    "\n".join(tool_observations[-6:]) if tool_observations else "No observations"
+                )
 
                 final_messages = [
                     {"role": "system", "content": sys_msg},
@@ -742,7 +811,7 @@ class GroqAgentEngine:
 
         chunk_size = 32
         for i in range(0, len(final_reply), chunk_size):
-            chunk = final_reply[i:i + chunk_size]
+            chunk = final_reply[i : i + chunk_size]
             yield f"data: {json.dumps({'type': 'delta', 'text': chunk})}\n\n"
 
         suggestions = self._generate_smart_suggestions(
@@ -752,4 +821,3 @@ class GroqAgentEngine:
             trace_logs=trace_logs,
         )
         yield f"data: {json.dumps({'type': 'done', 'reply': final_reply, 'suggestions': suggestions, 'trace': trace_logs, 'model': self.model})}\n\n"
-

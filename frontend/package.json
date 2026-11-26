@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node build.mjs",
     "build": "node build.mjs",
+    "test": "node check.mjs",
     "build:control": "npm --prefix control run build",
     "build:all": "node build.mjs && npm --prefix control run build"
   }

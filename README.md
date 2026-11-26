@@ -288,7 +288,7 @@ optional shell. Normal startup without a generator still exposes discovery and s
 ```text
 AgentOS/
 ├── backend/               # Domain, services, adapters, API and tests
-├── frontend/              # React Mission Control + continuous acceptance
+├── frontend/              # Research site + 3D Mission Control (frontend/control)
 ├── desktop/               # Electron shell and lifecycle/security tests
 ├── packages/              # Independent Developer, Creator, Student manifests
 ├── samples/calculator/    # Fixed offline Developer scenario
@@ -306,8 +306,9 @@ versioned mutations, approvals, artifact endpoints and lifecycle examples.
 
 ## Testing and validation
 
-The badges link to actual GitHub Actions workflows. Backend/desktop checks and
-continuous UI/backend acceptance run on Linux and Windows.
+The badges link to actual GitHub Actions workflows. Backend and desktop checks run on
+Linux and Windows; the table below describes the upstream suites (see the note after it
+for what this archive includes).
 
 | Automated coverage      | What it verifies                                                                                                                                    |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -319,9 +320,15 @@ continuous UI/backend acceptance run on Linux and Windows.
 | Desktop lifecycle       | Backend ownership, launch identity, navigation/download safeguards and shutdown                                                                     |
 
 [Recorded local validation](docs/validation.md#shared-semantic-memory-retrieval)
-reports **779 backend passes + 3 existing platform skips**, **123 frontend tests**,
-**11 continuous journeys** and **26 desktop tests**, with build/type/lint/format
-checks passing. These are dated evidence, not live counters.
+from the upstream project reports **779 backend passes + 3 existing platform skips**,
+**123 frontend tests**, **11 continuous journeys** and **26 desktop tests**. These are
+dated evidence, not live counters.
+
+**This archive** ships the backend suite (**209 passed + 1 opt-in live skip** on
+2026-11-27) but not the upstream frontend tests, continuous journeys or desktop tests.
+CI therefore runs: the backend suite with lint, format and type checks (Linux and
+Windows); the research-site check (scripts parse, referenced files exist) and build;
+the Mission Control strict typecheck and build; and the desktop syntax and format checks.
 
 **Model outputs in automated acceptance use injected transport.** Real tools,
 tests and persistence are exercised; real-model quality is not validated.
@@ -337,10 +344,8 @@ Native visual/accessibility acceptance and standalone desktop packaging remain i
 .\.venv\Scripts\python.exe -m mypy --config-file backend/pyproject.toml backend/src
 npm --prefix frontend test
 npm --prefix frontend run build
-npm --prefix frontend run format:check
-$env:AGENTOS_TEST_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
-npm --prefix frontend run test:integration
-npm --prefix desktop test
+npm --prefix frontend/control ci
+npm --prefix frontend/control run build
 npm --prefix desktop run check
 npm --prefix desktop run format:check
 ```

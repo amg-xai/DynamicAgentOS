@@ -7,9 +7,8 @@
   "scripts": {
     "install:runtime": "install-electron",
     "start": "electron .",
-    "test": "node --test test/*.test.mjs",
     "check": "node --check src/main.mjs && node --check src/backend.mjs && node --check src/security.mjs && node --check src/shell.mjs",
-    "format:check": "prettier --check src test package.json"
+    "format:check": "prettier --check src package.json"
   },
   "devDependencies": {
     "electron": "44.7.0",

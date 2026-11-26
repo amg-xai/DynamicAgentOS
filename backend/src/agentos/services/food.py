@@ -459,20 +459,28 @@ def shopping_csv(lines: tuple[CartLine, ...], data_source: DataSource) -> str:
         ["item", "quantity", "unit", "query", "match", "price", "seller", "source", "link"]
     )
     for line in lines:
-        writer.writerow(
-            [
-                line.display,
-                f"{line.quantity:g}",
-                line.unit,
-                line.query,
-                line.match_title or "",
-                "" if line.price is None else f"{line.price:.2f}",
-                line.seller,
-                data_source if line.price is not None else "",
-                line.handoff_url,
-            ]
-        )
+        row = [
+            line.display,
+            f"{line.quantity:g}",
+            line.unit,
+            line.query,
+            line.match_title or "",
+            "" if line.price is None else f"{line.price:.2f}",
+            line.seller,
+            data_source if line.price is not None else "",
+            line.handoff_url,
+        ]
+        writer.writerow([_safe(cell) for cell in row])
     return buffer.getvalue()
+
+
+# Cells starting with these run as formulas in spreadsheets (CSV injection, OWASP list).
+_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe(cell: str) -> str:
+    """Neutralise formulas in untrusted cells such as product titles from live search."""
+    return "'" + cell if cell.startswith(_FORMULA) else cell
 
 
 def handoff_json(site: str, lines: tuple[CartLine, ...]) -> str:

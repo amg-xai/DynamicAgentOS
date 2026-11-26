@@ -1,6 +1,7 @@
 // One launch form per role. Each posts the role's workflow body and opens the new mission.
 import { useState, type ReactNode } from "react";
 import { api, post } from "@/api";
+import IngredientPicker from "@/components/IngredientPicker";
 import { useDeck } from "@/lib/deck";
 import { useAction, useApi } from "@/lib/hooks";
 import { go } from "@/lib/router";
@@ -501,7 +502,7 @@ interface FoodSuggestion {
 
 function FoodForm({ initialGoal }: { initialGoal: string }) {
   const [goal, setGoal] = useState(initialGoal || "Dinner from what I have");
-  const [ingredients, setIngredients] = useState("paneer 200 g\n2 onions\nrice");
+  const [ingredients, setIngredients] = useState<string[]>(["200 g paneer", "2 onion", "rice"]);
   const [servings, setServings] = useState("2");
   const [diet, setDiet] = useState("veg");
   const [budget, setBudget] = useState("");
@@ -511,11 +512,7 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
   const [ideas, setIdeas] = useState<{ suggestions: FoodSuggestion[]; names: Record<string, string>; unknown: string[] } | null>(null);
   const stores = useApi(() => api.sites(), []);
   const { busy, error, launch, run } = useLaunch();
-  const lines = () =>
-    ingredients
-      .split(/[\n,]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const lines = () => ingredients;
   const name = (id: string) => ideas?.names[id] ?? id.replaceAll("_", " ");
   const grocery = stores.data?.sites.filter((s) => s.category === "grocery") ?? [];
   const saved = stores.data?.preferred.grocery;
@@ -558,9 +555,14 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
         <Text label="Servings" type="number" value={servings} onChange={setServings} hint="1–12" />
         <Select label="Diet" value={diet} onChange={setDiet} options={["veg", "vegan", "jain", "non_veg"]} />
       </div>
-      <Field label="What you have" hint="One per line, e.g. “paneer 200 g”, “2 onions”, “rice”" className="md:col-span-2">
-        <textarea className={`${inputClass} min-h-28`} value={ingredients} onChange={(e) => setIngredients(e.target.value)} />
-      </Field>
+      <IngredientPicker
+        value={ingredients}
+        onChange={(next) => {
+          setIngredients(next);
+          setIdeas(null); // suggestions were for the old list
+          setPicked(null);
+        }}
+      />
       <Text label="Avoid" value={exclude} onChange={setExclude} hint="Comma separated, e.g. garlic, peanuts" />
       <div className="grid grid-cols-[1fr_1fr] gap-3">
         <Text label="Budget (INR)" type="number" value={budget} onChange={setBudget} />

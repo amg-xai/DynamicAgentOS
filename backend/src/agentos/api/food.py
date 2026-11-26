@@ -31,6 +31,14 @@ class SuggestView(Definition):
     names: dict[str, str]  # ingredient id -> display name
 
 
+class IngredientOption(Definition):
+    id: str
+    display: str
+    aliases: tuple[str, ...]
+    staple: bool
+    dishes: int  # how many catalogue dishes use it
+
+
 class FoodWorkflowRequest(Definition):
     goal: str = Field(default="Plan a meal from what I have", min_length=1, max_length=2000)
     ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
@@ -52,6 +60,28 @@ def food_router(
     memory: WorkspaceStore,
 ) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/workflows/food/ingredients")
+    def ingredients() -> list[IngredientOption]:
+        """Every ingredient the Chef understands, for the form's suggestion box."""
+        catalogue = food.catalogue()
+        uses: dict[str, int] = {}
+        for dish in catalogue.dishes:
+            for name, _, _ in dish.ingredients:
+                uses[name] = uses.get(name, 0) + 1
+        return sorted(
+            (
+                IngredientOption(
+                    id=i.id,
+                    display=i.display,
+                    aliases=i.aliases,
+                    staple=i.staple,
+                    dishes=uses.get(i.id, 0),
+                )
+                for i in catalogue.ingredients.values()
+            ),
+            key=lambda o: (o.staple, -o.dishes, o.display),
+        )
 
     @router.post("/workflows/food/suggest")
     def suggest(request: SuggestRequest) -> SuggestView:

@@ -278,3 +278,24 @@ def test_contract_rejects_a_tampered_plan(demo_root: Path) -> None:
     )
     with pytest.raises(StateConflict):
         FoodContract().validate(tampered, registry, executors)
+
+
+def test_ingredient_options_feed_the_suggestion_box(demo_root: Path) -> None:
+    options = client(demo_root).get("/workflows/food/ingredients").json()
+    by_id = {o["id"]: o for o in options}
+    assert options[0]["id"] == "onion" and options[0]["dishes"] > 5  # most used first
+    assert "pyaz" in by_id["onion"]["aliases"] and by_id["salt"]["staple"] is True
+    assert all(o["staple"] for o in options[options.index(by_id["salt"]) :])  # staples last
+    # Everything offered parses back to itself, so a picked suggestion is always understood.
+    for option in options:
+        assert food.identify(option["display"]) == option["id"]
+
+
+def test_shopping_list_csv_neutralises_formulas_in_untrusted_titles() -> None:
+    need = food.to_buy(dish())[0]
+    hostile = line(need).model_copy(
+        update={"match_title": '=HYPERLINK("https://evil.example","click")', "seller": "@SUM(A1)"}
+    )
+    text = food.shopping_csv((hostile,), "live")
+    assert "'=HYPERLINK" in text and "'@SUM(A1)" in text
+    assert ",=" not in text and ",@" not in text

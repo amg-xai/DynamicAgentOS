@@ -22,11 +22,11 @@ proxies API calls to `AGENTOS_API` (default `http://127.0.0.1:8001`).
 | Screen | What it does | API |
 | --- | --- | --- |
 | Command | Health-reactive Orb, role satellites, prompt bar routed as you type | `POST /route`, `/status`, `/integrations/health` |
-| Roles | 3D role sphere + a launch form per role | `POST /workflows/*` |
-| Missions | n8n-style workflow canvas (replays real runs), 3D graph, evidence, timeline, follow-ups | `/missions`, `/missions/{id}/run`, `/events`, `/artifacts` |
+| Roles | 3D role sphere + a launch form per role; Food has an ingredient suggestion box and a pick-a-dish step | `POST /workflows/*`, `/workflows/food/ingredients`, `/workflows/food/suggest` |
+| Missions | Live workflow canvas (agent icons, site hand-offs, activity ticker), 3D graph, evidence, timeline, follow-ups (e.g. "Open on Blinkit") | `/missions`, `/missions/{id}/run`, `/events`, `/stream`, `/artifacts` |
 | Approvals | Result reviews and external actions; approve is hold-to-confirm with the digest shown | `/approvals/{id}/decision`, `/actions/{id}/decision` |
 | Autopilot | Standing missions, run now, pause, kill, hold-to-confirm KILL ALL | `/standing-missions*` |
-| Integrations | Provider status (env var names only) and recent calls | `/integrations/*` |
+| Integrations | Provider status (env var names only), recent calls, and your destination site per category | `/integrations/*`, `/sites*` |
 | Memory | Notifications, reminders, preferences | `/notifications`, `/reminders`, `/preferences` |
 
 Keyboard: `/` focuses the prompt, `g` then `c r m a p i y` jumps to a screen.
@@ -36,7 +36,10 @@ Keyboard: `/` focuses the prompt, `g` then `c r m a p i y` jumps to a screen.
 - Every action answers: success toasts, and the API's own `detail` on failure (inline + toast).
 - Approvals are never one click and never automatic; the exact `payload_digest` is sent back.
 - The workflow canvas animates only from the mission's recorded events (`task_state_changed`,
-  `tool_started`/`tool_completed`); nothing is simulated.
+  `tool_started`/`tool_completed` with their activity, `agent_activity`); nothing is simulated.
+  Runs stream live over SSE; see [docs/activity.md](../../docs/activity.md).
+- Hand-off links open the real site in a new tab with no referrer; there is no order, cart
+  or pay button anywhere. Assisted browsing stays disabled with each site's own reason.
 - Performance mode swaps WebGL for static gradients (auto with reduced motion, no WebGL, or a
   sustained frame rate under 40 fps). The 3D graph is a lazy chunk.
 - The backend CSP (`default-src 'self'`) holds: fonts are bundled (`@fontsource`), no CDN

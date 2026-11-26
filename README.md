@@ -242,8 +242,10 @@ Open **[Mission Control](http://127.0.0.1:8000/app/)**. Select a workflow,
 click **+ New mission**, create its fixed scenario and choose **Run mission**.
 Inspect tasks/artifacts, then explicitly accept or deny the result. Stop with **Ctrl+C**.
 
-The 3D **Mission Control** for all roles (workflow canvas, approvals inbox, autopilot) lives
-in [`frontend/control`](frontend/control/README.md): build it with
+The 3D **Mission Control** for all roles (live workflow canvas, approvals inbox, autopilot)
+lives in [`frontend/control`](frontend/control/README.md). See [Food & Groceries](docs/food.md),
+[agent activity and site hand-offs](docs/activity.md) and the
+[5-minute demo script](docs/demo-script.md). Build it with
 `npm --prefix frontend/control install` and `npm --prefix frontend/control run build`, then
 open `/app/control/` on the running server.
 

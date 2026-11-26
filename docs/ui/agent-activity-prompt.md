@@ -1,5 +1,10 @@
 # Prompt: Live agent activity, site hand-offs and the Food → Blinkit flow
 
+> **Status:** implemented in steps 1–6; see [docs/activity.md](../activity.md) and
+> [docs/food.md](../food.md). Two deliberate differences: the dish is picked before
+> planning (approvals carry no choice), and assisted browsing ships as a gate only,
+> because every grocery and shopping site's terms or robots.txt forbid automation.
+
 Paste everything below the line into an AI code editor (Claude Code, Cursor) opened on this
 repository. It extends what already exists. It is written so the result is real, safe and
 testable: nothing in the animation may be invented, and no agent may pay, book or order.

@@ -73,6 +73,33 @@ def is_due(standing: StandingMission, now: datetime) -> bool:
     return slot <= local < slot + timedelta(hours=6) and (last is None or last.astimezone() < slot)
 
 
+def next_run_at(standing: StandingMission, now: datetime) -> datetime | None:
+    """When the scheduler will next launch it (None: paused or event-triggered).
+
+    Mirrors is_due: an interval fires once its period has passed since the last run; a
+    daily trigger fires at the next allowed weekday slot it has not already run for.
+    """
+    trigger = standing.trigger
+    if not standing.enabled or isinstance(trigger, EventTrigger):
+        return None
+    last = standing.last_run_at
+    if isinstance(trigger, IntervalTrigger):
+        return now if last is None else max(now, last + timedelta(minutes=trigger.every_minutes))
+    assert isinstance(trigger, DailyTrigger)
+    local = now.astimezone()
+    for days in range(8):
+        day = local + timedelta(days=days)
+        if day.weekday() not in trigger.weekdays:
+            continue
+        slot = day.replace(hour=trigger.at.hour, minute=trigger.at.minute, second=0, microsecond=0)
+        if last is not None and last.astimezone() >= slot:
+            continue  # already ran for this slot
+        if slot + timedelta(hours=6) <= local:
+            continue  # this slot's window has passed
+        return max(slot, local)
+    return None
+
+
 class StandingMissionService:
     def __init__(
         self,

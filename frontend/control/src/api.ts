@@ -233,6 +233,42 @@ export interface SystemStatus {
 
 // ------------------------------------------------------------------ calls
 
+export interface TaskProgress {
+  id: string;
+  title: string;
+  agent_id: string;
+  capability: string | null;
+  status: TaskStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  elapsed_seconds: number | null;
+  estimated_seconds: number;
+  low_seconds: number;
+  high_seconds: number;
+  samples: number;
+  predicted_start_seconds: number | null;
+  predicted_end_seconds: number | null;
+  waiting_for_you: boolean;
+  after_approval: boolean;
+  overdue: boolean;
+}
+
+export interface MissionProgress {
+  mission_id: string;
+  status: TaskStatus;
+  computed_at: string;
+  percent: number;
+  eta_seconds: number | null;
+  eta_low_seconds: number | null;
+  eta_high_seconds: number | null;
+  eta_at: string | null;
+  after_approval_seconds: number;
+  waiting_for_you: string[];
+  confidence: "low" | "medium" | "high";
+  basis: string;
+  tasks: TaskProgress[];
+}
+
 export interface AgentInfo {
   id: string;
   name: string;
@@ -245,6 +281,7 @@ export interface AgentInfo {
 export const api = {
   status: () => get<SystemStatus>("/status"),
   agents: () => get<AgentInfo[]>("/agents"),
+  progress: (id: string) => get<MissionProgress>(`/missions/${id}/progress`),
   roles: () => get<Role[]>("/roles"),
   route: (goal: string) => post<RouteDecision>("/route", { goal }),
   missions: (params = "") => get<Mission[]>(`/missions?limit=100${params}`),
@@ -282,7 +319,10 @@ export const api = {
       confirm: decision === "approve",
     }),
   standing: () =>
-    get<{ items: { standing: StandingMission; running: boolean }[]; supported_roles: string[] }>(
+    get<{
+      items: { standing: StandingMission & { budget?: { max_tool_calls: number } }; running: boolean; next_run_at?: string | null; last_run_tool_calls?: number | null }[];
+      supported_roles: string[];
+    }>(
       "/standing-missions",
     ),
   createStanding: (body: unknown) => post<StandingMission>("/standing-missions", body),

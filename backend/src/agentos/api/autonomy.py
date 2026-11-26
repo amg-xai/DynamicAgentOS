@@ -6,6 +6,8 @@ import hmac
 import json
 import os
 import time
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -27,12 +29,13 @@ from agentos.domain.autonomy import (
 )
 from agentos.domain.base import Definition, Identifier
 from agentos.domain.governance import UserRole, require_operator
+from agentos.domain.missions import MissionEvent, MissionNotFound
 from agentos.domain.tools import ToolDefinition
 from agentos.integrations.base import ProviderHealth
 from agentos.integrations.catalog import Integrations
 from agentos.services.registry import AgentRegistry
 from agentos.services.routing import RouteDecision, route_goal
-from agentos.services.standing import StandingMissionService
+from agentos.services.standing import StandingMissionService, next_run_at
 from agentos.services.tools import ToolRegistry
 
 WEBHOOK_SKEW_SECONDS = 300
@@ -56,6 +59,9 @@ class TriggerRequest(Definition):
 class StandingView(Definition):
     standing: StandingMission
     running: bool
+    next_run_at: datetime | None = None
+    # Tool calls the last run made (from its event log) against its budget.
+    last_run_tool_calls: int | None = None
 
 
 def verify_webhook(
@@ -88,6 +94,7 @@ def autonomy_router(
     memory: WorkspaceStore,
     standing: StandingMissionService,
     integrations: Integrations,
+    events_of: Callable[[str], list[MissionEvent]] | None = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -133,7 +140,20 @@ def autonomy_router(
     # ------------------------------------------------------------ standing missions
 
     def view(item: StandingMission) -> StandingView:
-        return StandingView(standing=item, running=item.id in standing.running())
+        calls = None
+        if events_of is not None and item.last_mission_id:
+            try:
+                calls = sum(
+                    1 for e in events_of(item.last_mission_id) if e.action == "tool_started"
+                )
+            except (KeyError, MissionNotFound):
+                calls = None
+        return StandingView(
+            standing=item,
+            running=item.id in standing.running(),
+            next_run_at=next_run_at(item, datetime.now(UTC)),
+            last_run_tool_calls=calls,
+        )
 
     @router.get("/standing-missions")
     def list_standing() -> dict[str, object]:

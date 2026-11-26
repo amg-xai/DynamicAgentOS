@@ -125,6 +125,7 @@ from agentos.services.planning import (
     registered_planner,
     validate_planned_mission,
 )
+from agentos.services.progress import MissionProgress, ProgressService
 from agentos.services.registry import AgentRegistry
 from agentos.services.revisions import PatchRevisionService
 from agentos.services.scheduler_planning import scheduler_agents, scheduler_kind
@@ -1216,6 +1217,41 @@ def create_app(
     ) -> list[MissionEvent]:
         return repository.events(mission_id, after, limit)
 
+    def all_events(mission_id: str) -> list[MissionEvent]:
+        out: list[MissionEvent] = []
+        after = 0
+        while True:
+            page = repository.events(mission_id, after, 1000)
+            out.extend(page)
+            if len(page) < 1000:
+                return out
+            after = page[-1].sequence
+
+    def capability_of(agent_id: str) -> str | None:
+        try:
+            return catalog.agent(agent_id).capability
+        except KeyError:
+            return None
+
+    def agent_tools(agent_id: str) -> list[str]:
+        try:
+            return list(catalog.agent(agent_id).tools)
+        except KeyError:
+            return []
+
+    progress_service = ProgressService(
+        lambda limit, offset: repository.list_missions(limit, offset),
+        all_events,
+        capability_of,
+        agent_tools,
+        integrations.mode_of_tool,
+    )
+
+    @app.get("/missions/{mission_id}/progress")
+    def mission_progress(mission_id: str) -> MissionProgress:
+        """Per-task timing and an honest ETA (approval waits are reported, never estimated)."""
+        return progress_service.progress(repository.get(mission_id))
+
     @app.get("/missions/{mission_id}/stream")
     async def mission_event_stream(
         mission_id: str,
@@ -1404,6 +1440,7 @@ def create_app(
             memory=memory,
             standing=standing_missions,
             integrations=integrations,
+            events_of=lambda mission_id: repository.events(mission_id, 0, 1000),
         )
     )
 

@@ -19,6 +19,8 @@ import { EMPTY, reduce, type AgentStatus, type DeckEvent, type DeckLive } from "
 import type { DebugStats } from "@/deck/scene";
 import { useDeckSummary } from "@/deck/state";
 import { STATIONS, stationMode } from "@/deck/stations";
+import StandingPanel from "@/deck/Standing";
+import Timeline, { RingTimer, stepText } from "@/deck/Timeline";
 import { Button, Mono, Panel, ScreenTitle } from "@/ui";
 
 const DeckScene = lazy(() => import("@/deck/scene"));
@@ -205,6 +207,17 @@ export default function Deck() {
       ]
     : [];
   const [hero, setHero] = useState<HeroItem | null>(null);
+
+  // Progress and ETA for the focused mission: fast while it runs, slow otherwise.
+  const running = focus?.status === "RUNNING";
+  const progressApi = useApi(async () => (focus ? api.progress(focus.id) : null), [focus?.id, focus?.version], running ? 2000 : 15000);
+  const progress = progressApi.data && progressApi.data.mission_id === focus?.id ? progressApi.data : null;
+  // A one-second clock for the countdown and ring timers (only while something is running).
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(Date.now()), running ? 1000 : 10_000);
+    return () => window.clearInterval(id);
+  }, [running]);
 
   const replayCore = demo.playing ? coreFromLive(live) : unfolding && fresh ? "thinking" : coreFromLive(live);
   const core: CoreState = replayCore ?? summary.core;
@@ -393,7 +406,22 @@ export default function Deck() {
         {live.announcement ?? `Mission Engine ${summary.core}. ${summary.reason}`}
       </div>
 
+      {focus && !demo.playing && (
+        <div className="mt-6">
+          <Panel title={`Timeline · ${focus.goal.slice(0, 70)}`}>
+            {progress ? (
+              <Timeline progress={progress} now={clock} role={focus.role_id} />
+            ) : progressApi.error ? (
+              <p className="text-sm text-rose-300">Could not load progress: {progressApi.error}</p>
+            ) : (
+              <p className="text-sm text-slate-500">Loading the timeline…</p>
+            )}
+          </Panel>
+        </div>
+      )}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="space-y-6">
         <Panel title={`Agents${demo.playing ? " · demo replay" : ""}`}>
           {active.length === 0 ? (
             <p className="text-sm text-slate-500">
@@ -401,17 +429,26 @@ export default function Deck() {
             </p>
           ) : (
             <ul className="divide-y divide-white/5" aria-label="Agents and what they are doing">
-              {active.map(({ agent, state, status }) => (
+              {active.map(({ agent, state, status }) => {
+                const task = demo.playing ? undefined : progress?.tasks.find((t) => t.agent_id === agent.id);
+                const ring = task ? stepText(task) : null;
+                return (
                 <li key={agent.id} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_DOT[status] }} />
+                  {ring ? <RingTimer fraction={ring.fraction} color={ring.color} label={`${agent.id}: ${ring.text}`} /> : <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center"><span className="h-2 w-2 rounded-full" style={{ background: STATUS_DOT[status] }} /></span>}
                   <span className="w-36 shrink-0 truncate font-mono text-xs" style={{ color: accentOf(agent.role) }}>{agent.id}</span>
                   <span className="w-28 shrink-0 text-xs text-slate-400">{STATUS_LABEL[status]}{state?.station ? ` · ${STATIONS.find((s) => s.id === state.station)?.label}` : ""}</span>
-                  <span className="min-w-0 truncate text-slate-200">{state?.step}</span>
+                  <span className="min-w-0 flex-1 truncate text-slate-200">{state?.step}</span>
+                  {ring && <span className="hidden shrink-0 font-mono text-[10px] text-slate-500 sm:inline">{ring.text}</span>}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </Panel>
+        <Panel title="Standing missions">
+          <StandingPanel now={clock} />
+        </Panel>
+        </div>
         <div className="space-y-6">
           <Panel title="Crew">
             <ul className="space-y-1.5">

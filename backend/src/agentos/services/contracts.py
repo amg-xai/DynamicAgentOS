@@ -47,6 +47,7 @@ def _load_builtin_contracts() -> None:
     # Imported lazily: contract modules import this module to register themselves.
     import agentos.services.mail_planning  # noqa: F401
     import agentos.services.scheduler_planning  # noqa: F401
+    import agentos.services.shopping_planning  # noqa: F401
 
 
 def contract_for(mission: Mission | MissionCreate) -> RoleContract | None:

@@ -39,12 +39,14 @@ from agentos.adapters.planning import (
 )
 from agentos.adapters.provider import ModelSettings, ProviderFailure, ResponsesExecutor
 from agentos.adapters.scheduler import SchedulerExecutor
+from agentos.adapters.shopping import PriceHistoryTool, ShoppingExecutor
 from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router, client_actor
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
+from agentos.api.shopping import ShoppingLauncher, shopping_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
 from agentos.domain.autonomy import IntegrationMode
@@ -83,7 +85,7 @@ from agentos.domain.workspace import (
     StudentMissionCreate,
     WorkspaceSettings,
 )
-from agentos.integrations.catalog import Integrations
+from agentos.integrations.catalog import PRICE_HISTORY, Integrations
 from agentos.services.approvals import ApprovalService
 from agentos.services.budgets import BudgetGuard
 from agentos.services.creator import creator_mission, has_sources
@@ -111,6 +113,7 @@ from agentos.services.planning import (
 from agentos.services.registry import AgentRegistry
 from agentos.services.revisions import PatchRevisionService
 from agentos.services.scheduler_planning import scheduler_agents, scheduler_kind
+from agentos.services.shopping_planning import shop_agents, shop_kind
 from agentos.services.standing import StandingMissionService
 from agentos.services.student import has_study_plan, student_mission
 from agentos.services.student_planning import (
@@ -223,6 +226,7 @@ def create_app(
         mode_of=integrations.mode_of_tool,
     )
     integrations.register(tools, autonomy_store)
+    tools.register(PRICE_HISTORY, PriceHistoryTool(repository))
     standing_missions = StandingMissionService(
         autonomy_store, budgets, known_roles=lambda: {item.id for item in catalog.roles()}
     )
@@ -235,6 +239,13 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, scheduler_executor)
+        shopping_executor = ShoppingExecutor(tools, role)
+        for candidate in catalog.agents():
+            try:
+                shop_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, shopping_executor)
         # Email & Task Manager: rules always; a configured model may only reword.
         mail_executor = MailExecutor(tools, role, model if demo_root is None else None)
         for candidate in catalog.agents():
@@ -504,6 +515,23 @@ def create_app(
             )
 
     orchestrator = Orchestrator(catalog, repository, bindings, storage)
+    try:
+        shop_agents(catalog)
+    except StateConflict:
+        pass  # shopping role not installed
+    else:
+        standing_missions.register_launcher(
+            "shopping",
+            ShoppingLauncher(
+                missions=missions,
+                repository=repository,
+                orchestrator=orchestrator,
+                memory=memory,
+                registry=catalog,
+                executors=bindings,
+                notifier=autonomy_store,
+            ),
+        )
     try:
         mail_agents(catalog)
     except StateConflict:
@@ -1195,6 +1223,16 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(
+        shopping_router(
+            role=role,
+            missions=missions,
+            registry=catalog,
+            executors=bindings,
+            memory=memory,
+            standing=standing_missions,
+        )
+    )
     app.include_router(
         mail_router(
             role=role,

@@ -1,0 +1,43 @@
+{
+  "kind": "role",
+  "schema_version": 1,
+  "role": {
+    "id": "shopping",
+    "name": "Shopping Assistant",
+    "description": "Researches products within your budget and gives a verified, ranked shortlist with specs, observed price history, pros and cons, and source links. Price alerts notify you. It never purchases.",
+    "agents": [
+      "shop_requirements",
+      "shop_search",
+      "shop_compare",
+      "shop_reviews",
+      "shop_recommend",
+      "shop_planner"
+    ],
+    "tools": [
+      "product_search",
+      "price_history"
+    ],
+    "keywords": [
+      "buy",
+      "shopping",
+      "shop",
+      "product",
+      "products",
+      "price",
+      "prices",
+      "cheapest",
+      "compare",
+      "deal",
+      "deals",
+      "budget",
+      "headphones",
+      "laptop",
+      "phone",
+      "under"
+    ],
+    "examples": [
+      "Find the best noise cancelling headphones under 10k with ANC.",
+      "Compare budget laptops under ₹50,000 for programming."
+    ]
+  }
+}

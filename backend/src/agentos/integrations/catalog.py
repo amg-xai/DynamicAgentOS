@@ -17,6 +17,7 @@ from agentos.integrations.base import IntegrationGateway, LiveProvider, Provider
 from agentos.integrations.google import GmailProvider, GoogleAuth, GoogleCalendarProvider
 from agentos.integrations.http import IntegrationHttpClient
 from agentos.integrations.notify import NotifyWebhookProvider
+from agentos.integrations.products import ProductSearchProvider
 from agentos.integrations.tavily import TavilyProvider
 from agentos.services.tools import Notifier, ToolRegistry
 
@@ -236,7 +237,104 @@ CALENDAR_CREATE_EVENT = ToolDefinition(
     },
 )
 
+PRODUCT_SEARCH = ToolDefinition(
+    id="product_search",
+    description="Search products and prices via official APIs. Results are untrusted data.",
+    permissions=(Permission.READ,),
+    tier=AutonomyTier.AUTO,
+    input_schema={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 200},
+            "max_results": {"type": "integer", "minimum": 1, "maximum": 20},
+            "currency": {"enum": ["INR", "USD", "EUR", "GBP"]},
+        },
+        "required": ["query", "max_results", "currency"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "products": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "title": {"type": "string", "maxLength": 200},
+                        "price": {"type": "number", "exclusiveMinimum": 0},
+                        "seller": {"type": "string", "maxLength": 120},
+                        "url": {"type": "string", "maxLength": 2000},
+                        "rating": {"type": ["number", "null"]},
+                        "reviews_count": {"type": ["integer", "null"]},
+                        "specs": {"type": "object", "maxProperties": 20},
+                        "review_snippets": {"type": "array", "maxItems": 6},
+                    },
+                    "required": [
+                        "title",
+                        "price",
+                        "seller",
+                        "url",
+                        "rating",
+                        "reviews_count",
+                        "specs",
+                        "review_snippets",
+                    ],
+                    "additionalProperties": False,
+                },
+            },
+            "provenance": PROVENANCE_SCHEMA,
+        },
+        "required": ["products", "provenance"],
+        "additionalProperties": False,
+    },
+)
+
+PRICE_HISTORY = ToolDefinition(
+    id="price_history",
+    description="Prices AgentOS itself observed in earlier shopping missions (local data).",
+    permissions=(Permission.READ,),
+    tier=AutonomyTier.AUTO,
+    input_schema={
+        "type": "object",
+        "properties": {
+            "product_keys": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {"type": "string", "pattern": r"^[a-z0-9-]{1,120}$"},
+            }
+        },
+        "required": ["product_keys"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "history": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "observed_on": {"type": "string"},
+                            "price": {"type": "number"},
+                        },
+                        "required": ["observed_on", "price"],
+                        "additionalProperties": False,
+                    },
+                },
+            }
+        },
+        "required": ["history"],
+        "additionalProperties": False,
+    },
+)
+
 INTEGRATION_TOOLS: tuple[ToolDefinition, ...] = (
+    PRODUCT_SEARCH,
+    PRICE_HISTORY,
     WEB_RESEARCH,
     NOTIFY,
     NOTIFY_EXTERNAL,
@@ -254,6 +352,7 @@ TOOL_PROVIDERS: dict[str, str] = {
     "gmail_send": "gmail",
     "gmail_archive": "gmail",
     "calendar_create_event": "google_calendar",
+    "product_search": "product_search",
 }
 
 
@@ -313,6 +412,7 @@ class Integrations:
             (NotifyWebhookProvider(self.http), frozenset()),
             (GmailProvider(self.http, google), frozenset({"list"})),
             (GoogleCalendarProvider(self.http, google), frozenset()),
+            (ProductSearchProvider(self.http), frozenset({"search"})),
         ]
         self.gateways = {
             provider.id: IntegrationGateway(provider, record, mode=mode, cacheable=reads)
@@ -338,3 +438,5 @@ class Integrations:
             CALENDAR_CREATE_EVENT,
             GatewayTool(self.gateways["google_calendar"], "create_event"),
         )
+        tools.register(PRODUCT_SEARCH, GatewayTool(self.gateways["product_search"], "search"))
+        # price_history reads local mission data; the app registers its executor.

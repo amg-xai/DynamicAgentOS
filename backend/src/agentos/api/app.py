@@ -42,6 +42,7 @@ from agentos.adapters.planning import (
 from agentos.adapters.provider import ModelSettings, ProviderFailure, ResponsesExecutor
 from agentos.adapters.scheduler import SchedulerExecutor
 from agentos.adapters.shopping import PriceHistoryTool, ShoppingExecutor
+from agentos.adapters.sites import load_sites
 from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.trip import TripExecutor
@@ -53,6 +54,7 @@ from agentos.api.home import allowlist as home_allowlist
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.api.shopping import ShoppingLauncher, shopping_router
+from agentos.api.sites import sites_router
 from agentos.api.stream import mission_stream
 from agentos.api.trip import trip_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
@@ -181,9 +183,12 @@ def create_app(
         artifact_root = directory / "artifacts"
         package_root = demo_root / "packages"
         frontend_root = demo_root / "frontend" / "dist"
+    packages_root = package_root or Path(os.environ.get("AGENTOS_PACKAGES", "packages"))
+    root = packages_root  # also used by the legacy watcher below
     if registry is None:
-        root = package_root or Path(os.environ.get("AGENTOS_PACKAGES", "packages"))
-        registry = load_registry(root)
+        registry = load_registry(packages_root)
+    # Where agents may hand you off to (also the activity feed's site allowlist).
+    sites = load_sites(packages_root / "sites.json")
     catalog = registry
     repository = SQLiteMissionRepository(
         db_path or Path(os.environ.get("AGENTOS_DATABASE", ".agentos/agentos.sqlite3"))
@@ -636,6 +641,7 @@ def create_app(
 
     app = FastAPI(title="AgentOS", version="0.1.0", lifespan=lifespan)
     app.state.tools = tools
+    app.state.sites = sites
     app.state.standing_missions = standing_missions
     app.state.autonomy_store = autonomy_store
     app.add_middleware(
@@ -1306,6 +1312,7 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(sites_router(role=role, sites=sites, memory=memory))
     app.include_router(
         exam_prep_router(
             role=role,

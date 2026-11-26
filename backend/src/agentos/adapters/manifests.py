@@ -34,6 +34,8 @@ def load_registry(root: Path, known_tools: frozenset[str] = KNOWN_TOOL_IDS) -> A
                 agents.extend(AgentManifest.model_validate(data).agents)
             elif data.get("kind") == "role":
                 roles.append(RoleManifest.model_validate(data).role)
+            elif data.get("kind") == "sites":
+                continue  # the Site Registry, loaded by adapters.sites
             else:
                 raise ValueError(f"Unknown manifest kind: {data.get('kind')!r}")
         except (OSError, ValueError, ValidationError) as exc:

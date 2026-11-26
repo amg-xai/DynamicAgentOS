@@ -1,11 +1,63 @@
 import { motion } from "motion/react";
-import { api } from "@/api";
+import { api, type SiteCategory } from "@/api";
 import { useDeck } from "@/lib/deck";
-import { useApi } from "@/lib/hooks";
+import { useAction, useApi } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
-import { Empty, ErrorBox, Mono, Panel, ScreenTitle, STATUS_COLOR, StatusPill, timeAgo } from "@/ui";
+import { Empty, ErrorBox, Field, inputClass, Mono, Panel, ScreenTitle, STATUS_COLOR, StatusPill, timeAgo } from "@/ui";
 
 const SOURCE_LABEL: Record<string, string> = { live: "live", cache: "cached", fixture: "offline sample" };
+const CATEGORY_LABEL: Record<SiteCategory, string> = { grocery: "Grocery store", travel: "Travel site", shopping: "Shopping site" };
+
+/** Where agents hand you off to. They build a search link; you open it and act yourself. */
+function SitePicker() {
+  const sites = useApi(() => api.sites(), []);
+  const { busy, run } = useAction();
+  const choose = async (category: SiteCategory, siteId: string) => {
+    const name = sites.data?.sites.find((s) => s.id === siteId)?.name;
+    await run(
+      () => (siteId ? api.chooseSite(category, siteId) : api.clearSite(category)),
+      siteId ? `${CATEGORY_LABEL[category]}: ${name}` : `${CATEGORY_LABEL[category]} cleared`,
+    );
+    await sites.reload();
+  };
+  if (!sites.data) return <ErrorBox error={sites.error} />;
+  const data = sites.data;
+  return (
+    <Panel title="Destination sites">
+      <p className="mb-4 text-sm text-slate-400">
+        Agents never order or book. They build a search link on the site you choose and you open it yourself.
+        Sites marked <em>open only</em> have no verified search link, so only their home page opens.
+      </p>
+      <div className="grid gap-4 md:grid-cols-3">
+        {(Object.keys(CATEGORY_LABEL) as SiteCategory[]).map((category) => (
+          <Field key={category} label={CATEGORY_LABEL[category]}>
+            <select className={inputClass} disabled={busy} value={data.preferred[category] ?? ""} onChange={(e) => void choose(category, e.target.value)}>
+              <option value="" className="bg-void">
+                No preference
+              </option>
+              {data.sites
+                .filter((s) => s.category === category)
+                .map((s) => (
+                  <option key={s.id} value={s.id} className="bg-void">
+                    {s.name}
+                    {s.search_url ? "" : " (open only)"}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        ))}
+      </div>
+      <ul className="mt-4 grid gap-1.5 text-xs text-slate-500 md:grid-cols-2">
+        {data.sites.map((s) => (
+          <li key={s.id} title={s.note ?? undefined}>
+            <span className="text-slate-300">{s.name}</span> · {s.domain} ·{" "}
+            {s.verified ? `search link verified ${s.verified}` : <span className="text-amber">open only, unverified</span>}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
 
 export default function Integrations() {
   const deck = useDeck();
@@ -50,6 +102,7 @@ export default function Integrations() {
           );
         })}
       </div>
+      <SitePicker />
       <Panel title="Latest provider calls">
         <ErrorBox error={events.error} />
         {events.data?.length === 0 && <Empty>No provider calls recorded yet.</Empty>}

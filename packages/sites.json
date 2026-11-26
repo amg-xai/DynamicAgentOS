@@ -1,0 +1,121 @@
+{
+  "kind": "sites",
+  "version": 1,
+  "notes": "Places agents hand you off to. Never scraped: agents build a search link and you open it. Each search_url was opened by hand on the date in 'verified'; open_only sites have no confirmed public search link (or were unreachable from the development network) and only open the home page.",
+  "sites": [
+    {
+      "id": "blinkit",
+      "name": "Blinkit",
+      "category": "grocery",
+      "domain": "blinkit.com",
+      "home_url": "https://blinkit.com/",
+      "search_url": "https://blinkit.com/s/?q={query}",
+      "icon": "shopping-basket",
+      "capabilities": ["search_handoff"],
+      "verified": "2026-11-26"
+    },
+    {
+      "id": "zepto",
+      "name": "Zepto",
+      "category": "grocery",
+      "domain": "zepto.com",
+      "home_url": "https://www.zepto.com/",
+      "search_url": "https://www.zepto.com/search?query={query}",
+      "icon": "shopping-basket",
+      "capabilities": ["search_handoff"],
+      "verified": "2026-11-26"
+    },
+    {
+      "id": "bigbasket",
+      "name": "BigBasket",
+      "category": "grocery",
+      "domain": "bigbasket.com",
+      "home_url": "https://www.bigbasket.com/",
+      "search_url": "https://www.bigbasket.com/ps/?q={query}",
+      "icon": "shopping-basket",
+      "capabilities": ["search_handoff"],
+      "verified": "2026-11-26"
+    },
+    {
+      "id": "instamart",
+      "name": "Swiggy Instamart",
+      "category": "grocery",
+      "domain": "swiggy.com",
+      "home_url": "https://www.swiggy.com/instamart",
+      "search_url": null,
+      "icon": "shopping-basket",
+      "capabilities": ["open_only"],
+      "verified": null,
+      "note": "The search page rendered blank without a delivery location, so no search link is used."
+    },
+    {
+      "id": "amazon_in",
+      "name": "Amazon.in",
+      "category": "shopping",
+      "domain": "amazon.in",
+      "home_url": "https://www.amazon.in/",
+      "search_url": "https://www.amazon.in/s?k={query}",
+      "icon": "store",
+      "capabilities": ["search_handoff"],
+      "verified": "2026-11-26"
+    },
+    {
+      "id": "flipkart",
+      "name": "Flipkart",
+      "category": "shopping",
+      "domain": "flipkart.com",
+      "home_url": "https://www.flipkart.com/",
+      "search_url": "https://www.flipkart.com/search?q={query}",
+      "icon": "store",
+      "capabilities": ["search_handoff"],
+      "verified": "2026-11-26"
+    },
+    {
+      "id": "booking_com",
+      "name": "Booking.com",
+      "category": "travel",
+      "domain": "booking.com",
+      "home_url": "https://www.booking.com/",
+      "search_url": "https://www.booking.com/searchresults.html?ss={query}",
+      "icon": "hotel",
+      "capabilities": ["search_handoff"],
+      "verified": "2026-11-26"
+    },
+    {
+      "id": "makemytrip",
+      "name": "MakeMyTrip",
+      "category": "travel",
+      "domain": "makemytrip.com",
+      "home_url": "https://www.makemytrip.com/",
+      "search_url": null,
+      "icon": "plane",
+      "capabilities": ["open_only"],
+      "verified": null,
+      "note": "Unreachable from the development network (connection hung); search needs city codes, so only the home page is opened."
+    },
+    {
+      "id": "goibibo",
+      "name": "Goibibo",
+      "category": "travel",
+      "domain": "goibibo.com",
+      "home_url": "https://www.goibibo.com/",
+      "search_url": null,
+      "icon": "plane",
+      "capabilities": ["open_only"],
+      "verified": null,
+      "note": "Unreachable from the development network; only the home page is opened."
+    },
+    {
+      "id": "irctc",
+      "name": "IRCTC",
+      "category": "travel",
+      "domain": "irctc.co.in",
+      "home_url": "https://www.irctc.co.in/nget/train-search",
+      "search_url": null,
+      "icon": "train-front",
+      "capabilities": ["open_only"],
+      "verified": null,
+      "note": "Unreachable from the development network; only the train search page is opened."
+    }
+  ]
+}

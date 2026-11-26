@@ -207,6 +207,21 @@ export interface Reminder {
   delivered: boolean;
 }
 
+export type SiteCategory = "grocery" | "travel" | "shopping";
+
+export interface Site {
+  id: string;
+  name: string;
+  category: SiteCategory;
+  domain: string;
+  home_url: string;
+  search_url: string | null;
+  icon: string;
+  capabilities: ("search_handoff" | "open_only")[];
+  verified: string | null;
+  note: string | null;
+}
+
 export interface SystemStatus {
   user_role: "viewer" | "operator" | "admin";
   active_runs: number;
@@ -273,4 +288,8 @@ export const api = {
   reminders: () => get<Reminder[]>("/reminders?pending_only=true"),
   deleteReminder: (id: string) => del<void>(`/reminders/${id}`),
   create: (path: string, body: unknown) => post<Mission>(path, body),
+  sites: () => get<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>("/sites"),
+  chooseSite: (category: SiteCategory, siteId: string) =>
+    put<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(`/sites/preferred/${category}`, { site_id: siteId }),
+  clearSite: (category: SiteCategory) => del<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(`/sites/preferred/${category}`),
 };

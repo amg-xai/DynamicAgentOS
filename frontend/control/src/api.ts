@@ -220,6 +220,9 @@ export interface Site {
   capabilities: ("search_handoff" | "open_only")[];
   verified: string | null;
   note: string | null;
+  automation: "allowed" | "forbidden" | "unknown";
+  automation_evidence: string | null;
+  automation_checked: string | null;
 }
 
 export interface SystemStatus {

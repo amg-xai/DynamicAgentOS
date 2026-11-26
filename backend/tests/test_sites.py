@@ -192,3 +192,41 @@ def test_handoff_preview_and_viewer_is_read_only(demo_root: Path) -> None:
     viewer = client(demo_root, UserRole.VIEWER)
     assert viewer.get("/sites").status_code == 200
     assert viewer.put("/sites/preferred/grocery", json={"site_id": "blinkit"}).status_code == 403
+
+
+# ---------------------------------------------------------------- assisted browsing gate
+
+
+def test_every_store_records_that_automation_is_forbidden_with_evidence() -> None:
+    for s in load_sites(SITES).all():
+        if s.category in {"grocery", "shopping"}:
+            assert s.automation == "forbidden", s.id
+            assert s.automation_evidence and s.automation_checked is not None, s.id
+    with pytest.raises(ValidationError):  # a policy without evidence is rejected
+        site(automation="allowed")
+
+
+def test_gate_refuses_forbidden_unknown_and_unflagged_sites(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agentos.services.assisted import FLAG, assisted_status
+
+    blinkit = load_sites(SITES).get("blinkit")
+    monkeypatch.setenv(FLAG, "1")  # your switch cannot override a site's terms
+    status = assisted_status(blinkit)
+    assert not status.available and "data mining, robots" in status.reason
+    assert not assisted_status(site()).available  # unknown policy -> off
+    allowed = site(
+        automation="allowed", automation_evidence="test", automation_checked="2026-11-26"
+    )
+    monkeypatch.delenv(FLAG)
+    assert "is off" in assisted_status(allowed).reason
+    monkeypatch.setenv(FLAG, "1")
+    assert not assisted_status(allowed).available  # and no backend ships in this build
+
+
+def test_assisted_status_api(demo_root: Path) -> None:
+    api = client(demo_root)
+    status = api.get("/sites/zepto/assisted").json()
+    assert status["available"] is False and "/cart/" in status["reason"]
+    assert api.get("/sites/nope/assisted").status_code == 404

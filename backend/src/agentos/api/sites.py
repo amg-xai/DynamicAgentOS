@@ -8,6 +8,7 @@ from agentos.adapters.workspace import WorkspaceStore
 from agentos.domain.base import Definition, Identifier
 from agentos.domain.governance import UserRole, require_operator
 from agentos.domain.sites import Handoff, Site, SiteCategory, SiteRegistry
+from agentos.services.assisted import AssistedStatus, assisted_status
 
 # Preferences live with the other role preferences, under this pseudo-role.
 PREFERENCE_ROLE = "sites"
@@ -67,6 +68,14 @@ def sites_router(*, role: UserRole, sites: SiteRegistry, memory: WorkspaceStore)
         require_operator(role)
         memory.delete_preference(PREFERENCE_ROLE, category_or_404(category))
         return list_sites()
+
+    @router.get("/sites/{site_id}/assisted")
+    def assisted(site_id: str) -> AssistedStatus:
+        """Whether AgentOS may drive a browser on this site for you, and why (not)."""
+        try:
+            return assisted_status(sites.get(site_id))
+        except KeyError:
+            raise HTTPException(404, f"Unknown site {site_id}") from None
 
     @router.get("/sites/{site_id}/handoff")
     def preview_handoff(

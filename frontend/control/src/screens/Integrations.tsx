@@ -52,6 +52,11 @@ function SitePicker() {
           <li key={s.id} title={s.note ?? undefined}>
             <span className="text-slate-300">{s.name}</span> · {s.domain} ·{" "}
             {s.verified ? `search link verified ${s.verified}` : <span className="text-amber">open only, unverified</span>}
+            {s.automation === "forbidden" && (
+              <span className="text-slate-600" title={s.automation_evidence ?? undefined}>
+                {" "}· no automation (site terms)
+              </span>
+            )}
           </li>
         ))}
       </ul>

@@ -1,7 +1,7 @@
 {
   "kind": "sites",
   "version": 1,
-  "notes": "Places agents hand you off to. Never scraped: agents build a search link and you open it. Each search_url was opened by hand on the date in 'verified'; open_only sites have no confirmed public search link (or were unreachable from the development network) and only open the home page.",
+  "notes": "Places agents hand you off to. Never scraped: agents build a search link and you open it. Each search_url was opened by hand on the date in 'verified'; open_only sites have no confirmed public search link (or were unreachable from the development network) and only open the home page. 'automation' records whether a site's terms and robots.txt permit browser automation, with the evidence; assisted browsing is refused unless it says 'allowed'.",
   "sites": [
     {
       "id": "blinkit",
@@ -11,8 +11,13 @@
       "home_url": "https://blinkit.com/",
       "search_url": "https://blinkit.com/s/?q={query}",
       "icon": "shopping-basket",
-      "capabilities": ["search_handoff"],
-      "verified": "2026-11-26"
+      "capabilities": [
+        "search_handoff"
+      ],
+      "verified": "2026-11-26",
+      "automation": "forbidden",
+      "automation_evidence": "Terms of Use prohibit 'any use of data mining, robots, or similar data gathering and extraction tools' (blinkit.com/terms; no robots.txt is published).",
+      "automation_checked": "2026-11-26"
     },
     {
       "id": "zepto",
@@ -22,8 +27,13 @@
       "home_url": "https://www.zepto.com/",
       "search_url": "https://www.zepto.com/search?query={query}",
       "icon": "shopping-basket",
-      "capabilities": ["search_handoff"],
-      "verified": "2026-11-26"
+      "capabilities": [
+        "search_handoff"
+      ],
+      "verified": "2026-11-26",
+      "automation": "forbidden",
+      "automation_evidence": "robots.txt disallows /search and /cart/ for all user agents.",
+      "automation_checked": "2026-11-26"
     },
     {
       "id": "bigbasket",
@@ -33,8 +43,13 @@
       "home_url": "https://www.bigbasket.com/",
       "search_url": "https://www.bigbasket.com/ps/?q={query}",
       "icon": "shopping-basket",
-      "capabilities": ["search_handoff"],
-      "verified": "2026-11-26"
+      "capabilities": [
+        "search_handoff"
+      ],
+      "verified": "2026-11-26",
+      "automation": "forbidden",
+      "automation_evidence": "robots.txt disallows /ps/ (search) for all user agents.",
+      "automation_checked": "2026-11-26"
     },
     {
       "id": "instamart",
@@ -44,9 +59,14 @@
       "home_url": "https://www.swiggy.com/instamart",
       "search_url": null,
       "icon": "shopping-basket",
-      "capabilities": ["open_only"],
+      "capabilities": [
+        "open_only"
+      ],
       "verified": null,
-      "note": "The search page rendered blank without a delivery location, so no search link is used."
+      "note": "The search page rendered blank without a delivery location, so no search link is used.",
+      "automation": "forbidden",
+      "automation_evidence": "swiggy.com robots.txt disallows /cart and /checkout for all user agents.",
+      "automation_checked": "2026-11-26"
     },
     {
       "id": "amazon_in",
@@ -56,8 +76,13 @@
       "home_url": "https://www.amazon.in/",
       "search_url": "https://www.amazon.in/s?k={query}",
       "icon": "store",
-      "capabilities": ["search_handoff"],
-      "verified": "2026-11-26"
+      "capabilities": [
+        "search_handoff"
+      ],
+      "verified": "2026-11-26",
+      "automation": "forbidden",
+      "automation_evidence": "robots.txt disallows /gp/cart for all user agents.",
+      "automation_checked": "2026-11-26"
     },
     {
       "id": "flipkart",
@@ -67,8 +92,13 @@
       "home_url": "https://www.flipkart.com/",
       "search_url": "https://www.flipkart.com/search?q={query}",
       "icon": "store",
-      "capabilities": ["search_handoff"],
-      "verified": "2026-11-26"
+      "capabilities": [
+        "search_handoff"
+      ],
+      "verified": "2026-11-26",
+      "automation": "forbidden",
+      "automation_evidence": "robots.txt disallows /viewcart for all user agents.",
+      "automation_checked": "2026-11-26"
     },
     {
       "id": "booking_com",
@@ -78,8 +108,13 @@
       "home_url": "https://www.booking.com/",
       "search_url": "https://www.booking.com/searchresults.html?ss={query}",
       "icon": "hotel",
-      "capabilities": ["search_handoff"],
-      "verified": "2026-11-26"
+      "capabilities": [
+        "search_handoff"
+      ],
+      "verified": "2026-11-26",
+      "automation": "unknown",
+      "automation_evidence": "Not reviewed: assisted browsing is not offered for travel sites.",
+      "automation_checked": null
     },
     {
       "id": "makemytrip",
@@ -89,9 +124,14 @@
       "home_url": "https://www.makemytrip.com/",
       "search_url": null,
       "icon": "plane",
-      "capabilities": ["open_only"],
+      "capabilities": [
+        "open_only"
+      ],
       "verified": null,
-      "note": "Unreachable from the development network (connection hung); search needs city codes, so only the home page is opened."
+      "note": "Unreachable from the development network (connection hung); search needs city codes, so only the home page is opened.",
+      "automation": "unknown",
+      "automation_evidence": "Not reviewed: unreachable from the development network.",
+      "automation_checked": null
     },
     {
       "id": "goibibo",
@@ -101,9 +141,14 @@
       "home_url": "https://www.goibibo.com/",
       "search_url": null,
       "icon": "plane",
-      "capabilities": ["open_only"],
+      "capabilities": [
+        "open_only"
+      ],
       "verified": null,
-      "note": "Unreachable from the development network; only the home page is opened."
+      "note": "Unreachable from the development network; only the home page is opened.",
+      "automation": "unknown",
+      "automation_evidence": "Not reviewed: unreachable from the development network.",
+      "automation_checked": null
     },
     {
       "id": "irctc",
@@ -113,9 +158,14 @@
       "home_url": "https://www.irctc.co.in/nget/train-search",
       "search_url": null,
       "icon": "train-front",
-      "capabilities": ["open_only"],
+      "capabilities": [
+        "open_only"
+      ],
       "verified": null,
-      "note": "Unreachable from the development network; only the train search page is opened."
+      "note": "Unreachable from the development network; only the train search page is opened.",
+      "automation": "unknown",
+      "automation_evidence": "Not reviewed: unreachable from the development network.",
+      "automation_checked": null
     }
   ]
 }

@@ -18,6 +18,8 @@ from agentos.domain.base import Definition, Identifier
 
 SiteCategory = Literal["grocery", "travel", "shopping"]
 Capability = Literal["search_handoff", "open_only"]
+# Whether the site's terms and robots.txt permit browser automation (assisted browsing).
+Automation = Literal["allowed", "forbidden", "unknown"]
 QUERY_MAX = 120
 
 # Things that must never travel in a URL: email addresses and phone numbers.
@@ -47,6 +49,9 @@ class Site(Definition):
     capabilities: tuple[Capability, ...] = Field(min_length=1)
     verified: date | None = None
     note: str | None = Field(default=None, max_length=300)
+    automation: Automation = "unknown"
+    automation_evidence: str | None = Field(default=None, max_length=400)
+    automation_checked: date | None = None
 
     @field_validator("icon")
     @classmethod
@@ -71,6 +76,10 @@ class Site(Definition):
                 raise ValueError(f"{self.id}: search_url must be https on {self.domain}")
         elif self.search_url is not None:
             raise ValueError(f"{self.id}: open_only sites have no search_url")
+        if self.automation != "unknown" and (
+            not self.automation_evidence or self.automation_checked is None
+        ):
+            raise ValueError(f"{self.id}: an automation policy needs its evidence and date")
         return self
 
 

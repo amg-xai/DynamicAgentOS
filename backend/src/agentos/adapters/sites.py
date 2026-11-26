@@ -8,7 +8,7 @@ from pydantic import Field, ValidationError
 
 from agentos.domain.activity import register_site_domains
 from agentos.domain.base import Definition
-from agentos.domain.sites import Site, SiteRegistry
+from agentos.domain.sites import Site, SiteRegistry, activate
 
 
 class SitesManifest(Definition):
@@ -33,4 +33,5 @@ def load_sites(path: Path) -> SiteRegistry:
         except (OSError, ValueError, ValidationError) as exc:
             raise SitesError(f"{path}: {exc}") from exc
     register_site_domains(registry.domains())
+    activate(registry)
     return registry

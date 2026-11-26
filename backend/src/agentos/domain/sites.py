@@ -120,3 +120,16 @@ class SiteRegistry:
         if not _on_domain(url, site.domain):  # defence in depth; templates are validated
             raise ValueError("Hand-off left the site's domain")
         return Handoff(site=site.id, url=url, query=clean, searched=True)
+
+
+_ACTIVE = SiteRegistry(())
+
+
+def activate(registry: SiteRegistry) -> None:
+    """Install the registry loaded at startup (contracts recheck hand-off links with it)."""
+    global _ACTIVE
+    _ACTIVE = registry
+
+
+def active_sites() -> SiteRegistry:
+    return _ACTIVE

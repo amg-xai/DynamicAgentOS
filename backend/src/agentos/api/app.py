@@ -27,6 +27,7 @@ from agentos.adapters.demo import (
 from agentos.adapters.developer import DeveloperExecutor, register_local_tools
 from agentos.adapters.embeddings import EmbeddingSettings, OllamaEmbeddings
 from agentos.adapters.exam_prep import ExamPrepExecutor
+from agentos.adapters.food import FoodExecutor
 from agentos.adapters.home import HomeExecutor
 from agentos.adapters.local_tools import LocalWorkspaceTools
 from agentos.adapters.mail import MailExecutor
@@ -49,6 +50,7 @@ from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router, client_actor
 from agentos.api.exam_prep import exam_prep_router
+from agentos.api.food import food_router
 from agentos.api.home import HomeLauncher, home_router
 from agentos.api.home import allowlist as home_allowlist
 from agentos.api.mail import MailLauncher, mail_router
@@ -109,6 +111,7 @@ from agentos.services.creator_planning import (
 from agentos.services.developer import developer_mission
 from agentos.services.exam_prep_planning import xr_kind
 from agentos.services.execution import ExecutorRegistry
+from agentos.services.food_planning import food_kind
 from agentos.services.home_planning import home_agents, home_kind
 from agentos.services.mail_planning import mail_agents, mail_kind
 from agentos.services.memory import SemanticMemory
@@ -278,6 +281,13 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, trip_executor)
+        food_executor = FoodExecutor(tools, role)
+        for candidate in catalog.agents():
+            try:
+                food_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, food_executor)
         shopping_executor = ShoppingExecutor(tools, role)
         for candidate in catalog.agents():
             try:
@@ -1313,6 +1323,16 @@ def create_app(
         )
 
     app.include_router(sites_router(role=role, sites=sites, memory=memory))
+    app.include_router(
+        food_router(
+            role=role,
+            missions=missions,
+            registry=catalog,
+            executors=bindings,
+            sites=sites,
+            memory=memory,
+        )
+    )
     app.include_router(
         exam_prep_router(
             role=role,

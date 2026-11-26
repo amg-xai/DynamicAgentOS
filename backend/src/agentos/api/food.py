@@ -1,0 +1,87 @@
+"""Food & Groceries endpoints. Suggests dishes and builds grocery links; never orders."""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import Field
+
+from agentos.adapters.workspace import WorkspaceStore
+from agentos.api.sites import preferred_site
+from agentos.domain.base import Definition, Identifier
+from agentos.domain.food import Diet, FoodRequest, IngredientText, Keyword, PantryOutput, Suggestion
+from agentos.domain.governance import UserRole, require_operator
+from agentos.domain.missions import Mission
+from agentos.domain.sites import SiteRegistry
+from agentos.services import food
+from agentos.services.execution import ExecutorRegistry
+from agentos.services.food_planning import check_request, compile_food
+from agentos.services.missions import MissionService
+from agentos.services.registry import AgentRegistry
+
+DEFAULT_SITE = "blinkit"
+
+
+class SuggestRequest(Definition):
+    ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
+    diet: Diet = "veg"
+    exclude: tuple[Keyword, ...] = Field(default=(), max_length=10)
+
+
+class SuggestView(Definition):
+    pantry: PantryOutput
+    suggestions: tuple[Suggestion, ...]
+    names: dict[str, str]  # ingredient id -> display name
+
+
+class FoodWorkflowRequest(Definition):
+    goal: str = Field(default="Plan a meal from what I have", min_length=1, max_length=2000)
+    ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
+    servings: int = Field(default=2, ge=1, le=12)
+    diet: Diet = "veg"
+    budget_max: float | None = Field(default=None, gt=0, le=1_000_000)
+    site: Identifier | None = None  # None: your saved grocery site, else Blinkit
+    exclude: tuple[Keyword, ...] = Field(default=(), max_length=10)
+    dish_id: Identifier | None = None
+
+
+def food_router(
+    *,
+    role: UserRole,
+    missions: MissionService,
+    registry: AgentRegistry,
+    executors: ExecutorRegistry,
+    sites: SiteRegistry,
+    memory: WorkspaceStore,
+) -> APIRouter:
+    router = APIRouter()
+
+    @router.post("/workflows/food/suggest")
+    def suggest(request: SuggestRequest) -> SuggestView:
+        """Read-only: what you have and the dishes it can make, so you can pick one."""
+        pantry = food.parse_pantry(request.ingredients)
+        suggestions = food.suggest(pantry.items, request.diet, request.exclude)
+        ids = {i.name for i in pantry.items} | {
+            n for s in suggestions for n in (*s.uses, *s.missing)
+        }
+        return SuggestView(
+            pantry=pantry,
+            suggestions=suggestions,
+            names={i: food.display(i) for i in sorted(ids)},
+        )
+
+    @router.post("/workflows/food", status_code=201)
+    def create_food(body: FoodWorkflowRequest) -> Mission:
+        require_operator(role)
+        site_id = body.site or preferred_site(sites, memory, "grocery") or DEFAULT_SITE
+        try:
+            site = sites.get(site_id)
+        except KeyError:
+            raise HTTPException(422, f"Unknown site {site_id}") from None
+        if site.category != "grocery":
+            raise HTTPException(422, f"{site.name} is not a grocery site")
+        request = FoodRequest.model_validate(body.model_dump() | {"site": site.id})
+        try:
+            check_request(request)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return missions.create(compile_food(request, registry, executors))
+
+    return router

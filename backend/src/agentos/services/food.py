@@ -1,0 +1,492 @@
+"""Food & Groceries logic: plain code, deterministic, recomputed by the contract.
+
+Parsing what you have, suggesting dishes from the curated catalogue, scaling a dish,
+picking the cheapest matching product, and verifying the cart. No model writes any of
+it, and nothing here can order: the output is search links you open yourself.
+"""
+
+import csv
+import io
+import json
+import math
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from agentos.domain.activity import clean_subject
+from agentos.domain.food import (
+    CartLine,
+    Check,
+    DataSource,
+    Diet,
+    DishPlan,
+    Need,
+    PantryItem,
+    PantryOutput,
+    RecipesOutput,
+    ReviewOutput,
+    Suggestion,
+    Unit,
+    WebIdea,
+)
+
+CATALOGUE = Path(__file__).resolve().parent.parent / "data" / "recipes.json"
+BASE_SERVINGS = 2
+MAX_SUGGESTIONS = 3
+
+
+@dataclass(frozen=True)
+class Ingredient:
+    id: str
+    display: str
+    staple: bool
+    aliases: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Dish:
+    id: str
+    name: str
+    diets: frozenset[str]
+    minutes: int
+    ingredients: tuple[tuple[str, float, Unit], ...]
+    steps: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Catalogue:
+    ingredients: dict[str, Ingredient]
+    dishes: tuple[Dish, ...]
+
+    def dish(self, dish_id: str) -> Dish:
+        for dish in self.dishes:
+            if dish.id == dish_id:
+                return dish
+        raise KeyError(f"Unknown dish: {dish_id}")
+
+
+@cache
+def catalogue() -> Catalogue:
+    data = json.loads(CATALOGUE.read_text(encoding="utf-8"))
+    ingredients = {
+        key: Ingredient(
+            id=key,
+            display=value.get("display", key.replace("_", " ")),
+            staple=bool(value.get("staple", False)),
+            aliases=tuple(a.lower() for a in value.get("aliases", [])),
+        )
+        for key, value in data["ingredients"].items()
+    }
+    dishes = []
+    for item in data["dishes"]:
+        for name, _, unit in item["ingredients"]:
+            if name not in ingredients or unit not in ("g", "ml", "pcs"):
+                raise ValueError(f"Recipe catalogue: bad ingredient {name!r} in {item['id']}")
+        dishes.append(
+            Dish(
+                id=item["id"],
+                name=item["name"],
+                diets=frozenset(item["diets"]),
+                minutes=int(item["minutes"]),
+                ingredients=tuple((n, float(q), u) for n, q, u in item["ingredients"]),
+                steps=tuple(item["steps"]),
+            )
+        )
+    return Catalogue(ingredients=ingredients, dishes=tuple(dishes))
+
+
+# ---------------------------------------------------------------- pantry
+
+_UNITS: dict[str, tuple[Unit, float]] = {
+    "kg": ("g", 1000), "kgs": ("g", 1000), "g": ("g", 1), "gm": ("g", 1), "gms": ("g", 1),
+    "gram": ("g", 1), "grams": ("g", 1), "l": ("ml", 1000), "litre": ("ml", 1000),
+    "litres": ("ml", 1000), "liter": ("ml", 1000), "ml": ("ml", 1), "pc": ("pcs", 1),
+    "pcs": ("pcs", 1), "piece": ("pcs", 1), "pieces": ("pcs", 1), "nos": ("pcs", 1),
+}  # fmt: skip
+_NUM = r"(\d+(?:\.\d+)?)"
+_UNIT = r"(" + "|".join(sorted(_UNITS, key=len, reverse=True)) + r")?"
+_QTY_FIRST = re.compile(rf"^{_NUM}\s*{_UNIT}\s+(.+)$")
+_QTY_LAST = re.compile(rf"^(.+?)\s+{_NUM}\s*{_UNIT}$")
+
+
+def _names() -> list[tuple[str, str]]:
+    """(spelling, ingredient id), longest spelling first so 'spring onion' beats 'onion'."""
+    pairs = []
+    for ingredient in catalogue().ingredients.values():
+        for spelling in {ingredient.id.replace("_", " "), ingredient.display, *ingredient.aliases}:
+            pairs.append((spelling.lower(), ingredient.id))
+    return sorted(pairs, key=lambda p: (-len(p[0]), p[0]))
+
+
+def identify(text: str) -> str | None:
+    name = " ".join(re.sub(r"[^a-z ]", " ", text.lower()).split())
+    for spelling, ingredient in _names():
+        if name == spelling or re.search(rf"\b{re.escape(spelling)}\b", name):
+            return ingredient
+    return None
+
+
+def parse_pantry(lines: Iterable[str]) -> PantryOutput:
+    items: dict[str, PantryItem] = {}
+    unknown: list[str] = []
+    for raw in lines:
+        text = clean_subject(raw) or ""
+        if not text:
+            continue
+        lowered = text.lower()
+        quantity: float | None = None
+        unit: Unit | None = None
+        name = lowered
+        if match := _QTY_FIRST.match(lowered):
+            number, unit_text, name = match.groups()
+        elif match := _QTY_LAST.match(lowered):
+            name, number, unit_text = match.groups()
+        else:
+            number = unit_text = None
+        if number is not None:
+            unit, factor = _UNITS[unit_text] if unit_text else ("pcs", 1.0)
+            quantity = round(float(number) * factor, 2)
+        ingredient = identify(name)
+        if ingredient is None:
+            unknown.append(text[:80])
+            continue
+        previous = items.get(ingredient)
+        if previous and previous.unit == unit and previous.quantity and quantity:
+            quantity = previous.quantity + quantity
+        elif previous:
+            continue  # keep the first mention when units differ
+        items[ingredient] = PantryItem(name=ingredient, quantity=quantity, unit=unit, raw=text[:80])
+    return PantryOutput(items=tuple(items.values()), unknown=tuple(unknown[:30]))
+
+
+# ---------------------------------------------------------------- suggestions
+
+
+def _excluded(dish: Dish, exclude: Iterable[str]) -> bool:
+    words = [w.lower().strip() for w in exclude if w.strip()]
+    for name, _, _ in dish.ingredients:
+        ingredient = catalogue().ingredients[name]
+        spellings = {ingredient.id.replace("_", " "), ingredient.display, *ingredient.aliases}
+        if any(word in spelling for word in words for spelling in spellings):
+            return True
+    return any(word in dish.name.lower() for word in words)
+
+
+def eligible(dish: Dish, diet: Diet, exclude: Iterable[str]) -> bool:
+    fits = diet == "non_veg" or diet in dish.diets
+    return fits and not _excluded(dish, exclude)
+
+
+def _main(dish: Dish) -> list[str]:
+    return [n for n, _, _ in dish.ingredients if not catalogue().ingredients[n].staple]
+
+
+def suggest(
+    items: Iterable[PantryItem], diet: Diet, exclude: Iterable[str]
+) -> tuple[Suggestion, ...]:
+    have = {item.name for item in items}
+    exclude = tuple(exclude)
+    ranked = []
+    for dish in catalogue().dishes:
+        if not eligible(dish, diet, exclude):
+            continue
+        main = _main(dish)
+        uses = [n for n in main if n in have]
+        if not uses:
+            continue
+        ranked.append(
+            Suggestion(
+                dish_id=dish.id,
+                name=dish.name,
+                uses=tuple(uses),
+                missing=tuple(n for n in main if n not in have),
+                score=round(100 * len(uses) / len(main)),
+            )
+        )
+    # Most of *your* ingredients first, then the fewest to buy, then coverage.
+    ranked.sort(key=lambda s: (-len(s.uses), len(s.missing), -s.score, s.name))
+    return tuple(ranked[:MAX_SUGGESTIONS])
+
+
+def _scale(quantity: float, unit: Unit, servings: int) -> float:
+    value = quantity * servings / BASE_SERVINGS
+    if unit == "pcs":
+        return float(max(1, math.ceil(value - 1e-9)))
+    return float(max(5, round(value / 5) * 5))
+
+
+def plan_dish(dish: Dish, servings: int, have: Iterable[str]) -> DishPlan:
+    owned = set(have)
+    return DishPlan(
+        dish_id=dish.id,
+        name=dish.name,
+        servings=servings,
+        minutes=dish.minutes,
+        needs=tuple(
+            Need(
+                name=name,
+                display=catalogue().ingredients[name].display,
+                quantity=_scale(quantity, unit, servings),
+                unit=unit,
+                have=name in owned,
+                staple=catalogue().ingredients[name].staple,
+            )
+            for name, quantity, unit in dish.ingredients
+        ),
+        steps=dish.steps,
+    )
+
+
+def choose(
+    items: tuple[PantryItem, ...],
+    servings: int,
+    diet: Diet,
+    exclude: tuple[str, ...],
+    dish_id: str | None,
+) -> tuple[tuple[Suggestion, ...], str, DishPlan]:
+    """(suggestions, chosen_by, dish). Raises ValueError when nothing fits."""
+    suggestions = suggest(items, diet, exclude)
+    if dish_id is not None:
+        try:
+            dish = catalogue().dish(dish_id)
+        except KeyError:
+            raise ValueError(f"Unknown dish: {dish_id}") from None
+        if not eligible(dish, diet, exclude):
+            raise ValueError(f"{dish.name} does not fit your diet or exclusions")
+        chosen_by = "you"
+    elif suggestions:
+        dish = catalogue().dish(suggestions[0].dish_id)
+        chosen_by = "top_match"
+    else:
+        raise ValueError("No dish in the catalogue uses these ingredients with your diet")
+    return suggestions, chosen_by, plan_dish(dish, servings, (i.name for i in items))
+
+
+def web_ideas(results: Iterable[dict[str, Any]]) -> tuple[WebIdea, ...]:
+    """Untrusted search results -> short, clean title + http(s) link, at most 5."""
+    ideas = []
+    for result in results:
+        title = clean_subject(result.get("title"))
+        url = str(result.get("url", ""))
+        if title and url.startswith(("https://", "http://")) and len(url) <= 2000:
+            ideas.append(WebIdea(title=title[:200], url=url))
+    return tuple(ideas[:5])
+
+
+# ---------------------------------------------------------------- cart
+
+
+def to_buy(dish: DishPlan) -> tuple[Need, ...]:
+    return tuple(n for n in dish.needs if not n.have and not n.staple)[:20]
+
+
+def best_match(products: Iterable[dict[str, Any]], need: Need) -> dict[str, Any] | None:
+    """The cheapest listed product whose title names the ingredient (untrusted data)."""
+    ingredient = catalogue().ingredients[need.name]
+    spellings = {need.display.lower(), ingredient.id.replace("_", " "), *ingredient.aliases}
+    matches = []
+    for product in products:
+        title = clean_subject(product.get("title")) or ""
+        price = product.get("price")
+        if not isinstance(price, int | float) or isinstance(price, bool) or price <= 0:
+            continue
+        if any(re.search(rf"\b{re.escape(s)}", title.lower()) for s in spellings):
+            matches.append({**product, "title": title[:200], "price": float(price)})
+    return min(matches, key=lambda p: (p["price"], p["title"])) if matches else None
+
+
+# ---------------------------------------------------------------- review
+
+Handoff = Callable[[str, str], tuple[str, bool]]  # (site, query) -> (url, searched)
+
+
+def review(
+    dish: DishPlan,
+    lines: tuple[CartLine, ...],
+    site: str,
+    budget_max: float | None,
+    data_source: DataSource,
+    handoff: Handoff,
+) -> ReviewOutput:
+    expected = to_buy(dish)
+    priced = [line for line in lines if line.price is not None]
+    total = round(sum(line.price or 0 for line in priced), 2)
+    within = None if budget_max is None else total <= budget_max
+    links_ok = True
+    for line in lines:
+        url, searched = handoff(site, line.query)
+        links_ok &= line.handoff_url == url and line.searched == searched
+    same_items = [(n.name, n.quantity, n.unit) for n in expected] == [
+        (line.name, line.quantity, line.unit) for line in lines
+    ]
+    queries_ok = all(line.query == line.display for line in lines)
+    sourced = all(line.match_title for line in priced) and all(
+        line.match_title is None for line in lines if line.price is None
+    )
+    label = {
+        "live": "live product search",
+        "cache": "a cached search",
+        "fixture": "offline sample prices, not real",
+    }[data_source]
+    checks = (
+        Check(
+            name="cart_matches_recipe",
+            passed=same_items,
+            detail=f"{len(lines)} item(s) to buy for {dish.servings} serving(s) of {dish.name}",
+        ),
+        Check(
+            name="links_on_your_site",
+            passed=links_ok and queries_ok,
+            detail=f"Every link is a search on {site} built from the item name only",
+        ),
+        Check(
+            name="prices_have_a_source",
+            passed=sourced,
+            detail=f"{len(priced)} priced from {label}; unpriced items show no price",
+        ),
+        Check(
+            name="within_budget",
+            passed=within is not False,
+            detail="No budget set"
+            if budget_max is None
+            else f"Estimated {total:,.0f} vs budget {budget_max:,.0f}",
+        ),
+        Check(
+            name="nothing_ordered",
+            passed=True,
+            detail="Only search links: no cart, order or payment action exists in this role",
+        ),
+    )
+    return ReviewOutput(
+        total=total,
+        priced_lines=len(priced),
+        unpriced=tuple(line.name for line in lines if line.price is None),
+        within_budget=within,
+        verification=checks,
+    )
+
+
+# ---------------------------------------------------------------- evidence
+
+
+def display(ingredient_id: str) -> str:
+    found = catalogue().ingredients.get(ingredient_id)
+    return found.display if found else ingredient_id.replace("_", " ")
+
+
+def _amount(quantity: float, unit: Unit) -> str:
+    value = f"{quantity:g}"
+    if unit == "pcs":
+        return f"{value} pc" if quantity == 1 else f"{value} pcs"
+    return f"{value} {unit}"
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "/").replace("\n", " ")
+
+
+def render_plan(
+    pantry: PantryOutput,
+    recipes: RecipesOutput,
+    lines: tuple[CartLine, ...],
+    site_name: str,
+    data_notice: str,
+    output: ReviewOutput,
+) -> str:
+    dish = recipes.dish
+    picked = "you picked it" if recipes.chosen_by == "you" else "top match for what you have"
+    lines_md = [
+        f"# {dish.name}",
+        "",
+        f"{dish.servings} serving(s), about {dish.minutes} minutes ({picked}).",
+        "",
+        "AgentOS never orders. Open the links below on "
+        f"{site_name} and check out yourself. Product data: {data_notice or 'see below'}.",
+        "",
+        "## You have",
+        "",
+    ]
+    lines_md += [f"- {item.raw}" for item in pantry.items] or ["- (nothing recognised)"]
+    if pantry.unknown:
+        lines_md += ["", "Not recognised: " + ", ".join(pantry.unknown)]
+    lines_md += ["", "## Other dishes you could make", ""]
+    for s in recipes.suggestions:
+        mark = " (chosen)" if s.dish_id == dish.dish_id else ""
+        uses = ", ".join(display(n) for n in s.uses)
+        lines_md.append(f"- {s.name}{mark}: uses {uses}; needs {len(s.missing)} more")
+    lines_md += ["", "## Ingredients", ""]
+    for need in dish.needs:
+        state = "have" if need.have else ("check your kitchen" if need.staple else "buy")
+        lines_md.append(f"- {need.display}: {_amount(need.quantity, need.unit)} ({state})")
+    lines_md += ["", "## Method", ""] + [f"{i}. {s}" for i, s in enumerate(dish.steps, 1)]
+    lines_md += ["", f"## To buy on {site_name}", ""]
+    if not lines:
+        lines_md.append("Nothing to buy: you have everything that is not a pantry staple.")
+    else:
+        lines_md += [
+            "| Item | Amount | Cheapest listed match | Price | Open |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for line in lines:
+            price = f"{line.price:,.0f}" if line.price is not None else "-"
+            label = "search" if line.searched else "home page"
+            lines_md.append(
+                f"| {line.display} | {_amount(line.quantity, line.unit)} | "
+                f"{_cell(line.match_title or 'no match found')} | {price} | "
+                f"[{label}]({line.handoff_url}) |"
+            )
+        lines_md += [
+            "",
+            f"Estimated total: {output.total:,.0f} INR ({output.priced_lines} priced).",
+        ]
+    if recipes.web_ideas:
+        lines_md += ["", "## More ideas from the web (untrusted links)", ""]
+        lines_md += [f"- [{_cell(i.title)}]({i.url})" for i in recipes.web_ideas]
+    lines_md += ["", "## Verification", ""]
+    lines_md += [
+        f"- [{'x' if c.passed else ' '}] {c.name}: {c.detail}" for c in output.verification
+    ]
+    return "\n".join(lines_md).rstrip() + "\n"
+
+
+def shopping_csv(lines: tuple[CartLine, ...], data_source: DataSource) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(
+        ["item", "quantity", "unit", "query", "match", "price", "seller", "source", "link"]
+    )
+    for line in lines:
+        writer.writerow(
+            [
+                line.display,
+                f"{line.quantity:g}",
+                line.unit,
+                line.query,
+                line.match_title or "",
+                "" if line.price is None else f"{line.price:.2f}",
+                line.seller,
+                data_source if line.price is not None else "",
+                line.handoff_url,
+            ]
+        )
+    return buffer.getvalue()
+
+
+def handoff_json(site: str, lines: tuple[CartLine, ...]) -> str:
+    payload = {
+        "site": site,
+        "note": "Search links only. Open them yourself; AgentOS never orders or pays.",
+        "items": [
+            {
+                "item": line.display,
+                "query": line.query,
+                "url": line.handoff_url,
+                "searched": line.searched,
+            }
+            for line in lines
+        ],
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"

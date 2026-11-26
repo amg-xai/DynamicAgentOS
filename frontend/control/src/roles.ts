@@ -8,6 +8,7 @@ export const ROLE_LOOK: Record<string, { color: string; glyph: string }> = {
   trip: { color: "#2dd4bf", glyph: "✈" },
   home: { color: "#fb923c", glyph: "⌂" },
   assistant: { color: "#a78bfa", glyph: "◎" },
+  food: { color: "#f97316", glyph: "◍" },
 };
 
 export const lookOf = (roleId: string) => ROLE_LOOK[roleId] ?? { color: "#94a3b8", glyph: "•" };

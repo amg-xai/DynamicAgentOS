@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { api, post } from "@/api";
 import { useDeck } from "@/lib/deck";
-import { useAction } from "@/lib/hooks";
+import { useAction, useApi } from "@/lib/hooks";
 import { go } from "@/lib/router";
 import { Button, ErrorBox, Field, inputClass } from "@/ui";
 
@@ -489,6 +489,125 @@ function GoalForm({ role, initialGoal }: { role: string; initialGoal: string }) 
   );
 }
 
+// ---------------------------------------------------------------- food & groceries
+
+interface FoodSuggestion {
+  dish_id: string;
+  name: string;
+  uses: string[];
+  missing: string[];
+  score: number;
+}
+
+function FoodForm({ initialGoal }: { initialGoal: string }) {
+  const [goal, setGoal] = useState(initialGoal || "Dinner from what I have");
+  const [ingredients, setIngredients] = useState("paneer 200 g\n2 onions\nrice");
+  const [servings, setServings] = useState("2");
+  const [diet, setDiet] = useState("veg");
+  const [budget, setBudget] = useState("");
+  const [exclude, setExclude] = useState("");
+  const [site, setSite] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [ideas, setIdeas] = useState<{ suggestions: FoodSuggestion[]; names: Record<string, string>; unknown: string[] } | null>(null);
+  const stores = useApi(() => api.sites(), []);
+  const { busy, error, launch, run } = useLaunch();
+  const lines = () =>
+    ingredients
+      .split(/[\n,]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const name = (id: string) => ideas?.names[id] ?? id.replaceAll("_", " ");
+  const grocery = stores.data?.sites.filter((s) => s.category === "grocery") ?? [];
+  const saved = stores.data?.preferred.grocery;
+
+  const suggestDishes = async () => {
+    const found = await run(
+      () =>
+        post<{ pantry: { unknown: string[] }; suggestions: FoodSuggestion[]; names: Record<string, string> }>("/workflows/food/suggest", {
+          ingredients: lines(),
+          diet,
+          exclude: list(exclude),
+        }),
+      (r) => (r.suggestions.length ? `${r.suggestions.length} dishes you can make` : "No dish fits yet: add an ingredient or change the diet"),
+    );
+    if (found) {
+      setIdeas({ suggestions: found.suggestions, names: found.names, unknown: found.pantry.unknown });
+      setPicked(found.suggestions[0]?.dish_id ?? null);
+    }
+  };
+
+  return (
+    <form
+      className={formClass}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void launch("/workflows/food", {
+          goal,
+          ingredients: lines(),
+          servings: Number(servings),
+          diet,
+          budget_max: num(budget),
+          exclude: list(exclude),
+          ...(site ? { site } : {}),
+          ...(picked ? { dish_id: picked } : {}),
+        });
+      }}
+    >
+      <Text label="Goal" value={goal} onChange={setGoal} />
+      <div className="grid grid-cols-2 gap-3">
+        <Text label="Servings" type="number" value={servings} onChange={setServings} hint="1–12" />
+        <Select label="Diet" value={diet} onChange={setDiet} options={["veg", "vegan", "jain", "non_veg"]} />
+      </div>
+      <Field label="What you have" hint="One per line, e.g. “paneer 200 g”, “2 onions”, “rice”" className="md:col-span-2">
+        <textarea className={`${inputClass} min-h-28`} value={ingredients} onChange={(e) => setIngredients(e.target.value)} />
+      </Field>
+      <Text label="Avoid" value={exclude} onChange={setExclude} hint="Comma separated, e.g. garlic, peanuts" />
+      <div className="grid grid-cols-[1fr_1fr] gap-3">
+        <Text label="Budget (INR)" type="number" value={budget} onChange={setBudget} />
+        <Field label="Grocery site">
+          <select className={inputClass} value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="" className="bg-void">
+              {saved ? `Saved: ${grocery.find((s) => s.id === saved)?.name ?? saved}` : "Default: Blinkit"}
+            </option>
+            {grocery.map((s) => (
+              <option key={s.id} value={s.id} className="bg-void">
+                {s.name}
+                {s.search_url ? "" : " (open only)"}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <div className="md:col-span-2">
+        <Button onClick={() => void suggestDishes()} disabled={busy || !lines().length}>
+          1 · Suggest dishes
+        </Button>
+        {ideas && (
+          <div className="mt-3 space-y-3">
+            {ideas.unknown.length > 0 && <p className="text-xs text-amber">Not recognised: {ideas.unknown.join(", ")}</p>}
+            <div className="grid gap-3 md:grid-cols-3">
+              {ideas.suggestions.map((s) => (
+                <button
+                  key={s.dish_id}
+                  type="button"
+                  onClick={() => setPicked(s.dish_id)}
+                  aria-pressed={picked === s.dish_id}
+                  className={`rounded-xl p-4 text-left ring-1 transition ${picked === s.dish_id ? "bg-cyan/10 ring-cyan" : "bg-white/[0.03] ring-white/10 hover:ring-white/30"}`}
+                >
+                  <div className="font-semibold text-white">{s.name}</div>
+                  <div className="mt-1 text-xs text-emerald-300">uses {s.uses.map(name).join(", ")}</div>
+                  <div className="mt-0.5 text-xs text-slate-400">{s.missing.length ? `buy ${s.missing.map(name).join(", ")}` : "nothing to buy"}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <Launch busy={busy} error={error} label={picked ? "2 · Plan this dish and build grocery links" : "Plan with the top match"} />
+    </form>
+  );
+}
+
 export function RoleForm({ roleId, goal }: { roleId: string; goal: string }) {
   switch (roleId) {
     case "student":
@@ -503,6 +622,8 @@ export function RoleForm({ roleId, goal }: { roleId: string; goal: string }) {
       return <TripForm initialGoal={goal} />;
     case "home":
       return <HomeForm initialGoal={goal} />;
+    case "food":
+      return <FoodForm initialGoal={goal} />;
     default:
       return <GoalForm role={roleId} initialGoal={goal} />;
   }

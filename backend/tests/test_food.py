@@ -1,0 +1,280 @@
+"""Food & Groceries: pantry -> dishes -> priced grocery links -> review. Never orders."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agentos.adapters.food import FoodExecutor
+from agentos.adapters.manifests import load_registry
+from agentos.adapters.sites import load_sites
+from agentos.api.app import create_app
+from agentos.domain.food import CartLine, DishPlan, PantryItem
+from agentos.domain.governance import UserRole
+from agentos.domain.missions import StateConflict
+from agentos.services import food
+from agentos.services.execution import ExecutorRegistry
+from agentos.services.food_planning import FoodContract, food_agents, handoff
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(autouse=True)
+def sites() -> None:
+    load_sites(REPO / "packages" / "sites.json")
+
+
+def items(*names: str) -> tuple[PantryItem, ...]:
+    return food.parse_pantry(names).items
+
+
+# ---------------------------------------------------------------- pantry
+
+
+def test_pantry_reads_names_quantities_and_units() -> None:
+    pantry = food.parse_pantry(
+        ["Paneer 200g", "2 onions", "1.5 kg rice", "500 ml cream", "pyaz", "spring onions", "??"]
+    )
+    by_name = {i.name: (i.quantity, i.unit) for i in pantry.items}
+    assert by_name["paneer"] == (200, "g")
+    assert by_name["onion"] == (2, "pcs")  # "pyaz" is the same onion: first mention kept
+    assert by_name["rice"] == (1500, "g")
+    assert by_name["cream"] == (500, "ml")
+    assert by_name["spring_onion"] == (None, None)  # not mistaken for plain onion
+    assert pantry.unknown == ("??",)
+
+
+# ---------------------------------------------------------------- suggestions
+
+
+def test_dishes_rank_by_how_many_of_your_ingredients_they_use() -> None:
+    ranked = food.suggest(items("paneer", "onion", "rice"), "veg", ())
+    assert ranked[0].name == "Paneer bhurji"
+    assert set(ranked[0].uses) == {"paneer", "onion"}
+    assert all(len(s.uses) >= len(ranked[-1].uses) for s in ranked)
+
+
+@pytest.mark.parametrize(
+    ("diet", "allowed", "forbidden"),
+    [
+        ("vegan", "dal_tadka", "paneer_bhurji"),
+        ("jain", "jain_paneer_capsicum", "paneer_bhurji"),  # no onion/garlic
+        ("veg", "paneer_bhurji", "chicken_curry"),
+        ("non_veg", "chicken_curry", None),
+    ],
+)
+def test_diet_rules(diet: Any, allowed: str, forbidden: str | None) -> None:
+    catalogue = food.catalogue()
+    assert food.eligible(catalogue.dish(allowed), diet, ())
+    if forbidden:
+        assert not food.eligible(catalogue.dish(forbidden), diet, ())
+
+
+def test_exclusions_remove_dishes() -> None:
+    ranked = food.suggest(items("paneer", "onion", "tomato"), "veg", ("paneer",))
+    assert ranked and all("paneer" not in s.dish_id for s in ranked)
+
+
+def test_choice_and_scaling() -> None:
+    have = items("paneer", "onion")
+    _, chosen_by, dish = food.choose(have, 4, "veg", (), None)
+    assert chosen_by == "top_match" and dish.servings == 4
+    paneer = next(n for n in dish.needs if n.name == "paneer")
+    assert (paneer.quantity, paneer.have) == (400, True)  # 200 g for 2 -> 400 g for 4
+    _, chosen_by, dish = food.choose(have, 3, "veg", (), "palak_paneer")
+    assert chosen_by == "you"
+    assert next(n for n in dish.needs if n.name == "onion").quantity == 2  # 1.5 pcs rounds up
+    for bad in ("chicken_curry", "no_such_dish"):
+        with pytest.raises(ValueError):
+            food.choose(have, 2, "veg", (), bad)
+    with pytest.raises(ValueError):
+        food.choose(items("chicken"), 2, "vegan", (), None)
+
+
+def test_cheapest_listing_that_names_the_item_wins() -> None:
+    need = food.plan_dish(food.catalogue().dish("paneer_bhurji"), 2, ()).needs[0]
+    products = [
+        {"title": "Paneer 500 g", "price": 225},
+        {"title": "Paneer 200 g", "price": 95},
+        {"title": "Tofu, cheaper than paneer?", "price": 10},  # names it, still a match
+        {"title": "Cheese slices", "price": 5},  # does not name paneer
+        {"title": "Paneer free", "price": 0},  # no price
+    ]
+    assert food.best_match(products, need)["title"] == "Tofu, cheaper than paneer?"  # type: ignore[index]
+    assert food.best_match([{"title": "Cheese", "price": 5}], need) is None
+
+
+# ---------------------------------------------------------------- review
+
+
+def dish(name: str = "paneer_bhurji") -> DishPlan:
+    return food.plan_dish(food.catalogue().dish(name), 2, ("paneer",))
+
+
+def line(need: Any, price: float | None = 50, url: str | None = None) -> CartLine:
+    link, searched = handoff("blinkit", need.display)
+    return CartLine(
+        name=need.name,
+        display=need.display,
+        quantity=need.quantity,
+        unit=need.unit,
+        query=need.display,
+        match_title=f"Sample {need.display}" if price else None,
+        price=price,
+        seller="",
+        handoff_url=url or link,
+        searched=searched,
+    )
+
+
+def checks(output: Any) -> dict[str, bool]:
+    return {c.name: c.passed for c in output.verification}
+
+
+def test_review_recomputes_total_budget_and_links() -> None:
+    plan = dish()
+    lines = tuple(line(n) for n in food.to_buy(plan))
+    good = food.review(plan, lines, "blinkit", 1000, "fixture", handoff)
+    assert all(checks(good).values()) and good.total == 50 * len(lines)
+    over = food.review(plan, lines, "blinkit", 10, "fixture", handoff)
+    assert not checks(over)["within_budget"] and over.within_budget is False
+    forged = (line(food.to_buy(plan)[0], url="https://evil.example/?q=x"),) + lines[1:]
+    assert not checks(food.review(plan, forged, "blinkit", None, "fixture", handoff))[
+        "links_on_your_site"
+    ]
+    assert not checks(food.review(plan, lines[1:], "blinkit", None, "fixture", handoff))[
+        "cart_matches_recipe"
+    ]
+
+
+# ---------------------------------------------------------------- manifests
+
+
+def test_manifest_schemas_match_the_code() -> None:
+    registry = load_registry(REPO / "packages")
+    agents = food_agents(registry)  # raises if any schema, tool or permission drifted
+    assert set(agents["food_cart"].tools) == {"product_search"}
+    assert all("untrusted data" in a.instructions for a in registry.role_agents("food"))
+    assert not any(
+        t in {"gmail_send", "ha_call_service", "calendar_create_event"}
+        for a in registry.role_agents("food")
+        for t in a.tools
+    )
+
+
+# ---------------------------------------------------------------- API
+
+
+def client(root: Path, role: UserRole | None = None) -> TestClient:
+    return TestClient(create_app(demo_root=root, user_role=role), raise_server_exceptions=False)
+
+
+BODY: dict[str, Any] = {
+    "goal": "Dinner for 2 from what I have",
+    "ingredients": ["paneer 200 g", "2 onions", "rice"],
+    "budget_max": 300,
+}
+
+
+def test_food_journey_offline(demo_root: Path) -> None:
+    api = client(demo_root)
+    routed = api.post("/route", json={"goal": "I have paneer and rice, what can I cook?"}).json()
+    assert routed["role_id"] == "food"
+    suggested = api.post("/workflows/food/suggest", json={"ingredients": BODY["ingredients"]})
+    first = suggested.json()["suggestions"][0]
+    assert (
+        first["name"] == "Paneer bhurji"
+        and suggested.json()["names"]["green_chilli"] == "green chilli"
+    )
+
+    # Your saved grocery site is used when the request names none.
+    api.put("/sites/preferred/grocery", json={"site_id": "zepto"})
+    mission = api.post("/workflows/food", json=BODY | {"dish_id": first["dish_id"]}).json()
+    assert [t["id"] for t in mission["tasks"]] == ["pantry", "recipes", "cart", "review"]
+    mission = api.post(f"/missions/{mission['id']}/run", json={"expected_version": 1}).json()
+    assert mission["status"] == "WAITING_APPROVAL", mission
+
+    by_id = {t["id"]: t for t in mission["tasks"]}
+    cart = by_id["cart"]["outputs"]
+    assert cart["site"] == "zepto" and cart["data_source"] == "fixture"
+    assert [line["display"] for line in cart["lines"]] == ["tomato", "green chilli"]
+    assert all(
+        line["handoff_url"].startswith("https://www.zepto.com/search?query=")
+        for line in cart["lines"]
+    )
+    assert all(c["passed"] for c in by_id["review"]["outputs"]["verification"])
+
+    events = api.get(f"/missions/{mission['id']}/events?limit=1000").json()
+    handoffs = [
+        e["details"]["activity"]
+        for e in events
+        if e["action"] == "agent_activity" and e["details"]["activity"]["verb"] == "handoff"
+    ]
+    assert [h["subject"] for h in handoffs] == ["tomato", "green chilli"]
+    assert all(
+        h["site"] == "zepto" and h["url"].startswith("https://www.zepto.com/") for h in handoffs
+    )
+    verbs = [e["details"]["activity"]["verb"] for e in events if e["action"] == "agent_activity"]
+    assert verbs == ["read", "select", "handoff", "handoff", "compare"]
+
+    names = {a["name"]: a["id"] for a in api.get(f"/missions/{mission['id']}/artifacts").json()}
+    assert set(names) == {
+        "recipe-plan.md",
+        "shopping-list.csv",
+        "handoff.json",
+        "verification.json",
+    }
+    plan = api.get(f"/artifacts/{names['recipe-plan.md']}/content").text
+    assert "Paneer bhurji" in plan and "never orders" in plan and "Zepto" in plan
+    links = json.loads(api.get(f"/artifacts/{names['handoff.json']}/content").text)
+    assert links["site"] == "zepto" and len(links["items"]) == 2
+
+    (approval,) = api.get(f"/missions/{mission['id']}/approvals").json()
+    done = api.post(
+        f"/approvals/{approval['id']}/decision",
+        json={
+            "expected_version": mission["version"],
+            "decision": "approve",
+            "payload_digest": approval["payload_digest"],
+        },
+    ).json()
+    assert done["status"] == "COMPLETED"
+    assert api.get(f"/actions?mission_id={mission['id']}").json() == []  # nothing staged
+
+
+def test_bad_requests_fail_before_planning(demo_root: Path) -> None:
+    api = client(demo_root)
+    assert api.post("/workflows/food", json=BODY | {"site": "makemytrip"}).status_code == 422
+    assert api.post("/workflows/food", json=BODY | {"site": "nope"}).status_code == 422
+    assert api.post("/workflows/food", json=BODY | {"dish_id": "chicken_curry"}).status_code == 422
+    nothing = BODY | {"ingredients": ["kryptonite"]}
+    assert api.post("/workflows/food", json=nothing).status_code == 422
+    viewer = client(demo_root, UserRole.VIEWER)
+    assert viewer.post("/workflows/food", json=BODY).status_code == 403
+    assert viewer.post("/workflows/food/suggest", json={"ingredients": ["rice"]}).status_code == 200
+
+
+def test_contract_rejects_a_tampered_plan(demo_root: Path) -> None:
+    api = client(demo_root)
+    created = api.post("/workflows/food", json=BODY).json()
+    repository = api.app.state.tools._activity_audit.__self__  # type: ignore[attr-defined]
+    mission = repository.get(created["id"])
+    registry = load_registry(demo_root / "packages")
+    executors = ExecutorRegistry()
+    for agent in registry.role_agents("food"):
+        executors.register_agent(agent.id, FoodExecutor(api.app.state.tools, UserRole.OPERATOR))  # type: ignore[attr-defined]
+    FoodContract().validate(mission, registry, executors)  # the stored plan is valid
+    tampered = mission.model_copy(
+        update={
+            "tasks": tuple(
+                t.model_copy(update={"inputs": t.inputs | {"site": "makemytrip"}})
+                if t.id == "cart"
+                else t
+                for t in mission.tasks
+            )
+        }
+    )
+    with pytest.raises(StateConflict):
+        FoodContract().validate(tampered, registry, executors)

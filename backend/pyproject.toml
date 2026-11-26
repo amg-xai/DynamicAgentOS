@@ -30,7 +30,7 @@ agentos-mcp = "agentos.mcp_server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-agentos = ["assets/*.ttf", "assets/*.txt", "assets/*.md", "integrations/fixtures/*.json"]
+agentos = ["assets/*.ttf", "assets/*.txt", "assets/*.md", "integrations/fixtures/*.json", "data/*.json"]
 
 [tool.ruff]
 target-version = "py311"

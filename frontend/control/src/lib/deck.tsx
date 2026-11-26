@@ -1,6 +1,6 @@
 // System-wide data shared by every screen, polled every 10 s.
 import { createContext, useContext, type ReactNode } from "react";
-import { api, ApiError, type Mission, type Notification, type ProviderHealth, type Role, type SystemStatus } from "@/api";
+import { api, ApiError, type Mission, type Notification, type ProviderHealth, type Role, type Site, type SystemStatus } from "@/api";
 import { useApi } from "@/lib/hooks";
 
 export interface Deck {
@@ -11,6 +11,7 @@ export interface Deck {
   pendingActions: number;
   standingCount: number;
   notifications: Notification[];
+  sites: Site[];
   error: string | null;
   /** The server is older than this app (endpoints missing): it needs a restart. */
   outdated: boolean;
@@ -29,9 +30,10 @@ async function loadDeck() {
     api.actions("PENDING"),
     api.standing(),
     api.notifications(),
+    api.sites(),
   ] as const);
   const value = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : undefined);
-  const [roles, status, health, missions, actions, standing, notifications] = results;
+  const [roles, status, health, missions, actions, standing, notifications, sites] = results;
   const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
   if (failed.length === results.length) throw failed[0].reason;
   // Endpoints this app needs return 404 on a server started before they existed.
@@ -44,6 +46,7 @@ async function loadDeck() {
     pendingActions: value(actions)?.length ?? 0,
     standingCount: value(standing)?.items.length ?? 0,
     notifications: value(notifications) ?? [],
+    sites: value(sites)?.sites ?? [],
     partialError: failed.length ? String(failed[0].reason?.message ?? failed[0].reason) : null,
     outdated,
   };
@@ -59,6 +62,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     pendingActions: data?.pendingActions ?? 0,
     standingCount: data?.standingCount ?? 0,
     notifications: data?.notifications ?? [],
+    sites: data?.sites ?? [],
     error: error ?? data?.partialError ?? null,
     outdated: data?.outdated ?? false,
     refresh: () => void reload(),

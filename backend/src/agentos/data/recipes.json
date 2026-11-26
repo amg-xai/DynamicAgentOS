@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "notes": "Curated, offline recipe catalogue for the Food & Groceries role. Quantities are for 2 servings and scale linearly. 'staple' items (salt, spices, water) are assumed to be in your kitchen and are listed, never bought.",
+  "ingredients": {
+    "paneer": {"aliases": ["cottage cheese"]},
+    "onion": {"aliases": ["onions", "pyaz", "pyaaz", "kanda"]},
+    "spring_onion": {"display": "spring onion", "aliases": ["spring onions", "green onion", "scallion"]},
+    "tomato": {"aliases": ["tomatoes", "tamatar"]},
+    "potato": {"aliases": ["potatoes", "aloo", "alu"]},
+    "rice": {"aliases": ["chawal", "basmati", "basmati rice"]},
+    "toor_dal": {"display": "toor dal", "aliases": ["arhar dal", "tur dal", "dal", "lentils"]},
+    "rajma": {"aliases": ["kidney beans", "red kidney beans"]},
+    "chickpeas": {"aliases": ["chana", "chole", "kabuli chana", "chickpea"]},
+    "spinach": {"aliases": ["palak"]},
+    "cauliflower": {"aliases": ["gobi", "phool gobi"]},
+    "carrot": {"aliases": ["carrots", "gajar"]},
+    "peas": {"aliases": ["green peas", "matar", "mattar"]},
+    "capsicum": {"aliases": ["bell pepper", "shimla mirch", "capsicums"]},
+    "green_chilli": {"display": "green chilli", "aliases": ["green chillies", "hari mirch", "green chili"]},
+    "ginger": {"aliases": ["adrak"]},
+    "garlic": {"aliases": ["lehsun", "lahsun"]},
+    "butter": {"aliases": ["makhan"]},
+    "ghee": {"aliases": ["clarified butter"]},
+    "cream": {"aliases": ["fresh cream", "malai"]},
+    "curd": {"aliases": ["yogurt", "yoghurt", "dahi"]},
+    "egg": {"aliases": ["eggs", "anda"]},
+    "chicken": {"aliases": ["chicken breast", "murgh"]},
+    "poha": {"aliases": ["flattened rice", "beaten rice"]},
+    "semolina": {"aliases": ["rava", "sooji", "suji"]},
+    "peanuts": {"aliases": ["groundnuts", "moongphali", "peanut"]},
+    "curry_leaves": {"display": "curry leaves", "aliases": ["kadi patta", "curry leaf"]},
+    "soy_sauce": {"display": "soy sauce", "aliases": ["soya sauce"]},
+    "cooking_oil": {"display": "cooking oil", "staple": true, "aliases": ["oil", "sunflower oil", "mustard oil", "refined oil"]},
+    "salt": {"staple": true, "aliases": ["namak"]},
+    "turmeric": {"staple": true, "aliases": ["haldi"]},
+    "cumin": {"staple": true, "aliases": ["jeera", "cumin seeds"]},
+    "garam_masala": {"display": "garam masala", "staple": true, "aliases": []},
+    "chilli_powder": {"display": "chilli powder", "staple": true, "aliases": ["red chilli powder", "lal mirch"]},
+    "mustard_seeds": {"display": "mustard seeds", "staple": true, "aliases": ["rai", "sarson"]},
+    "water": {"staple": true, "aliases": []}
+  },
+  "dishes": [
+    {
+      "id": "paneer_butter_masala", "name": "Paneer butter masala", "diets": ["veg"],
+      "minutes": 35,
+      "ingredients": [["paneer", 200, "g"], ["tomato", 3, "pcs"], ["onion", 1, "pcs"], ["butter", 30, "g"], ["cream", 50, "ml"], ["ginger", 10, "g"], ["garlic", 4, "pcs"], ["garam_masala", 5, "g"], ["chilli_powder", 5, "g"], ["salt", 5, "g"]],
+      "steps": ["Blend tomatoes, onion, ginger and garlic into a paste.", "Cook the paste in butter with chilli powder and garam masala for 10 minutes.", "Add cream, salt and cubed paneer; simmer 5 minutes."]
+    },
+    {
+      "id": "palak_paneer", "name": "Palak paneer", "diets": ["veg"],
+      "minutes": 35,
+      "ingredients": [["spinach", 250, "g"], ["paneer", 200, "g"], ["onion", 1, "pcs"], ["garlic", 4, "pcs"], ["green_chilli", 2, "pcs"], ["cream", 30, "ml"], ["cooking_oil", 15, "ml"], ["cumin", 5, "g"], ["salt", 5, "g"]],
+      "steps": ["Blanch spinach and blend with green chilli.", "Fry cumin, onion and garlic in oil.", "Add the spinach purée, salt and paneer; finish with cream."]
+    },
+    {
+      "id": "paneer_bhurji", "name": "Paneer bhurji", "diets": ["veg"],
+      "minutes": 20,
+      "ingredients": [["paneer", 200, "g"], ["onion", 1, "pcs"], ["tomato", 1, "pcs"], ["green_chilli", 2, "pcs"], ["cooking_oil", 15, "ml"], ["turmeric", 2, "g"], ["salt", 4, "g"]],
+      "steps": ["Sauté onion and green chilli in oil.", "Add tomato, turmeric and salt; cook soft.", "Crumble in paneer and stir for 3 minutes."]
+    },
+    {
+      "id": "jain_paneer_capsicum", "name": "Jain paneer capsicum", "diets": ["veg", "jain"],
+      "minutes": 25,
+      "ingredients": [["paneer", 200, "g"], ["capsicum", 2, "pcs"], ["tomato", 2, "pcs"], ["cooking_oil", 15, "ml"], ["cumin", 5, "g"], ["turmeric", 2, "g"], ["salt", 4, "g"]],
+      "steps": ["Temper cumin in oil.", "Cook capsicum and tomato with turmeric and salt.", "Add paneer cubes and toss for 3 minutes."]
+    },
+    {
+      "id": "jeera_rice", "name": "Jeera rice", "diets": ["veg", "vegan", "jain"],
+      "minutes": 25,
+      "ingredients": [["rice", 150, "g"], ["cooking_oil", 15, "ml"], ["cumin", 5, "g"], ["salt", 3, "g"], ["water", 300, "ml"]],
+      "steps": ["Rinse rice and soak 15 minutes.", "Crackle cumin in oil, add rice, salt and water.", "Cover and cook until the water is absorbed."]
+    },
+    {
+      "id": "veg_pulao", "name": "Vegetable pulao", "diets": ["veg"],
+      "minutes": 30,
+      "ingredients": [["rice", 150, "g"], ["onion", 1, "pcs"], ["carrot", 1, "pcs"], ["peas", 100, "g"], ["ghee", 15, "g"], ["cumin", 5, "g"], ["salt", 3, "g"], ["water", 300, "ml"]],
+      "steps": ["Fry cumin and sliced onion in ghee.", "Add carrot, peas and rinsed rice; stir 2 minutes.", "Add salt and water; cover and cook until done."]
+    },
+    {
+      "id": "dal_tadka", "name": "Dal tadka", "diets": ["veg", "vegan"],
+      "minutes": 35,
+      "ingredients": [["toor_dal", 120, "g"], ["onion", 1, "pcs"], ["tomato", 1, "pcs"], ["garlic", 4, "pcs"], ["cooking_oil", 15, "ml"], ["cumin", 5, "g"], ["turmeric", 2, "g"], ["salt", 4, "g"], ["water", 500, "ml"]],
+      "steps": ["Pressure-cook dal with turmeric, salt and water.", "Fry cumin, garlic, onion and tomato in oil.", "Pour the tadka over the dal and simmer 5 minutes."]
+    },
+    {
+      "id": "chana_masala", "name": "Chana masala", "diets": ["veg", "vegan"],
+      "minutes": 40,
+      "ingredients": [["chickpeas", 200, "g"], ["onion", 1, "pcs"], ["tomato", 2, "pcs"], ["ginger", 10, "g"], ["cooking_oil", 20, "ml"], ["garam_masala", 5, "g"], ["chilli_powder", 4, "g"], ["salt", 5, "g"]],
+      "steps": ["Soak and pressure-cook chickpeas.", "Cook onion, ginger and tomato in oil with the spices.", "Add chickpeas and simmer 10 minutes."]
+    },
+    {
+      "id": "rajma_chawal", "name": "Rajma chawal", "diets": ["veg", "vegan"],
+      "minutes": 50,
+      "ingredients": [["rajma", 150, "g"], ["rice", 150, "g"], ["onion", 1, "pcs"], ["tomato", 2, "pcs"], ["cooking_oil", 20, "ml"], ["garam_masala", 5, "g"], ["salt", 5, "g"]],
+      "steps": ["Soak rajma overnight and pressure-cook.", "Cook onion and tomato in oil with garam masala; add rajma and simmer.", "Serve with steamed rice."]
+    },
+    {
+      "id": "aloo_gobi", "name": "Aloo gobi", "diets": ["veg", "vegan"],
+      "minutes": 30,
+      "ingredients": [["potato", 2, "pcs"], ["cauliflower", 1, "pcs"], ["onion", 1, "pcs"], ["tomato", 1, "pcs"], ["cooking_oil", 20, "ml"], ["turmeric", 2, "g"], ["cumin", 5, "g"], ["salt", 4, "g"]],
+      "steps": ["Temper cumin in oil, add onion.", "Add potato, cauliflower, tomato, turmeric and salt.", "Cover and cook on low heat until tender."]
+    },
+    {
+      "id": "veg_fried_rice", "name": "Vegetable fried rice", "diets": ["veg", "vegan"],
+      "minutes": 25,
+      "ingredients": [["rice", 150, "g"], ["carrot", 1, "pcs"], ["capsicum", 1, "pcs"], ["spring_onion", 2, "pcs"], ["soy_sauce", 15, "ml"], ["garlic", 3, "pcs"], ["cooking_oil", 15, "ml"], ["salt", 2, "g"]],
+      "steps": ["Cook rice and let it cool.", "Stir-fry garlic and vegetables on high heat.", "Add rice, soy sauce and salt; toss and finish with spring onion."]
+    },
+    {
+      "id": "poha", "name": "Kanda poha", "diets": ["veg", "vegan"],
+      "minutes": 20,
+      "ingredients": [["poha", 150, "g"], ["onion", 1, "pcs"], ["peanuts", 30, "g"], ["curry_leaves", 10, "pcs"], ["green_chilli", 1, "pcs"], ["cooking_oil", 15, "ml"], ["mustard_seeds", 3, "g"], ["turmeric", 2, "g"], ["salt", 3, "g"]],
+      "steps": ["Rinse poha and drain.", "Fry mustard seeds, curry leaves, peanuts, onion and chilli.", "Add poha, turmeric and salt; steam 3 minutes."]
+    },
+    {
+      "id": "upma", "name": "Rava upma", "diets": ["veg", "vegan"],
+      "minutes": 20,
+      "ingredients": [["semolina", 150, "g"], ["onion", 1, "pcs"], ["curry_leaves", 10, "pcs"], ["green_chilli", 1, "pcs"], ["cooking_oil", 15, "ml"], ["mustard_seeds", 3, "g"], ["salt", 3, "g"], ["water", 400, "ml"]],
+      "steps": ["Dry-roast semolina.", "Fry mustard seeds, curry leaves, onion and chilli; add water and salt.", "Stir in semolina and cook until thick."]
+    },
+    {
+      "id": "curd_rice", "name": "Curd rice", "diets": ["veg", "jain"],
+      "minutes": 25,
+      "ingredients": [["rice", 150, "g"], ["curd", 200, "g"], ["mustard_seeds", 3, "g"], ["cooking_oil", 10, "ml"], ["salt", 3, "g"]],
+      "steps": ["Cook rice soft and let it cool.", "Mix in curd and salt.", "Top with mustard seeds tempered in oil."]
+    },
+    {
+      "id": "masala_omelette", "name": "Masala omelette", "diets": ["non_veg"],
+      "minutes": 10,
+      "ingredients": [["egg", 4, "pcs"], ["onion", 1, "pcs"], ["tomato", 1, "pcs"], ["green_chilli", 1, "pcs"], ["cooking_oil", 10, "ml"], ["salt", 2, "g"]],
+      "steps": ["Beat eggs with chopped onion, tomato, chilli and salt.", "Pour into a hot oiled pan.", "Cook both sides until set."]
+    },
+    {
+      "id": "egg_curry", "name": "Egg curry", "diets": ["non_veg"],
+      "minutes": 30,
+      "ingredients": [["egg", 4, "pcs"], ["onion", 2, "pcs"], ["tomato", 2, "pcs"], ["ginger", 10, "g"], ["cooking_oil", 20, "ml"], ["garam_masala", 5, "g"], ["turmeric", 2, "g"], ["salt", 4, "g"]],
+      "steps": ["Hard-boil and peel the eggs.", "Cook onion, ginger and tomato with the spices into a gravy.", "Add eggs and simmer 5 minutes."]
+    },
+    {
+      "id": "chicken_curry", "name": "Chicken curry", "diets": ["non_veg"],
+      "minutes": 45,
+      "ingredients": [["chicken", 500, "g"], ["onion", 2, "pcs"], ["tomato", 2, "pcs"], ["curd", 100, "g"], ["ginger", 15, "g"], ["garlic", 6, "pcs"], ["cooking_oil", 30, "ml"], ["garam_masala", 5, "g"], ["salt", 5, "g"]],
+      "steps": ["Marinate chicken in curd and salt.", "Brown onion, ginger and garlic; add tomato and garam masala.", "Add chicken and cook covered for 25 minutes."]
+    }
+  ]
+}

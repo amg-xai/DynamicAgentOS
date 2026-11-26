@@ -1,0 +1,42 @@
+{
+  "kind": "role",
+  "schema_version": 1,
+  "role": {
+    "id": "food",
+    "name": "Food & Groceries",
+    "description": "Tell it what you have: it suggests dishes, works out what is missing, prices it and hands you search links on your grocery site (Blinkit, Zepto, BigBasket). It never orders: you open the links and check out yourself.",
+    "agents": [
+      "food_pantry",
+      "food_chef",
+      "food_cart",
+      "food_review",
+      "food_planner"
+    ],
+    "tools": [
+      "web_research",
+      "product_search"
+    ],
+    "keywords": [
+      "ingredients",
+      "recipe",
+      "recipes",
+      "what can i cook",
+      "what should i cook",
+      "cook",
+      "cooking",
+      "dinner",
+      "lunch",
+      "breakfast",
+      "groceries",
+      "grocery",
+      "blinkit",
+      "zepto",
+      "bigbasket",
+      "meal"
+    ],
+    "examples": [
+      "I have paneer, onions and rice. Suggest dinner for 2.",
+      "What can I cook with eggs and tomatoes? Get the rest from Blinkit."
+    ]
+  }
+}

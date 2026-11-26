@@ -214,6 +214,32 @@ function FollowUps({ mission }: { mission: Mission }) {
     ) : (
       <div className="text-sm text-slate-500">No device proposals in this plan.</div>
     );
+  } else if (mission.planning?.contract === "food_v1") {
+    const cart = outputs("cart") as { site?: string; data_source?: string; lines?: { display: string; quantity: number; unit: string; match_title: string | null; price: number | null; handoff_url: string; searched: boolean }[] };
+    const site = deck.sites.find((x) => x.id === cart.site)?.name ?? cart.site ?? "your store";
+    content = cart.lines?.length ? (
+      <div className="space-y-3 text-sm">
+        <p className="text-slate-400">
+          Open each item on {site} and check out yourself. AgentOS never adds to a cart, orders or pays.
+          {cart.data_source === "fixture" ? " Prices shown are offline samples, not real." : ""}
+        </p>
+        <ul className="divide-y divide-white/5">
+          {cart.lines.map((line) => (
+            <li key={line.handoff_url} className="flex flex-wrap items-center gap-3 py-2.5">
+              <span className="min-w-0 flex-1 text-slate-200">
+                {line.display} <Mono>{line.quantity} {line.unit}</Mono>
+                {line.match_title && <span className="ml-2 text-xs text-slate-500">{line.match_title} · ₹{line.price}</span>}
+              </span>
+              <a href={line.handoff_url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-amber px-3 py-1.5 text-xs font-bold text-void hover:bg-white">
+                {line.searched ? `Open on ${site}` : `Open ${site}`} ↗
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : (
+      <div className="text-sm text-slate-500">Nothing to buy: you have everything this dish needs.</div>
+    );
   } else if (mission.planning?.contract === "exam_prep_v1") {
     const drafts = (outputs("followups").emails ?? []) as { to: string; subject: string }[];
     content = (
@@ -233,7 +259,7 @@ function FollowUps({ mission }: { mission: Mission }) {
   }
   if (!content) return null;
   return (
-    <Panel title="Next steps (each needs your approval)">
+    <Panel title={mission.planning?.contract === "food_v1" ? "Get your groceries" : "Next steps (each needs your approval)"}>
       {content}
       {done && (
         <div className="mt-3 text-sm text-ok">

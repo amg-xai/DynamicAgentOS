@@ -127,6 +127,12 @@ function TopBar() {
         </button>
       </div>
     )}
+    {deck.outdated && (
+      <div role="alert" className="relative z-40 bg-bad/20 px-4 py-2 text-center text-sm text-rose-100">
+        This AgentOS server is running older code than Mission Control ({window.location.host}), so missions, approvals
+        and autopilot can't load. Restart the server (stop it, then run <code className="font-mono">python -m agentos serve</code> again).
+      </div>
+    )}
     <header className="sticky top-0 z-40 flex items-center justify-between gap-4 border-b border-white/5 bg-void/50 px-6 py-3 backdrop-blur-xl">
       <button type="button" className="flex items-center gap-3 text-left" onClick={() => go("command")}>
         <span className="relative flex h-3 w-3">

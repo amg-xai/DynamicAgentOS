@@ -1,6 +1,6 @@
 // System-wide data shared by every screen, polled every 10 s.
 import { createContext, useContext, type ReactNode } from "react";
-import { api, type Mission, type Notification, type ProviderHealth, type Role, type SystemStatus } from "@/api";
+import { api, ApiError, type Mission, type Notification, type ProviderHealth, type Role, type SystemStatus } from "@/api";
 import { useApi } from "@/lib/hooks";
 
 export interface Deck {
@@ -12,6 +12,8 @@ export interface Deck {
   standingCount: number;
   notifications: Notification[];
   error: string | null;
+  /** The server is older than this app (endpoints missing): it needs a restart. */
+  outdated: boolean;
   refresh: () => void;
 }
 
@@ -32,6 +34,8 @@ async function loadDeck() {
   const [roles, status, health, missions, actions, standing, notifications] = results;
   const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
   if (failed.length === results.length) throw failed[0].reason;
+  // Endpoints this app needs return 404 on a server started before they existed.
+  const outdated = failed.some((r) => r.reason instanceof ApiError && r.reason.status === 404);
   return {
     roles: value(roles) ?? [],
     status: value(status),
@@ -41,6 +45,7 @@ async function loadDeck() {
     standingCount: value(standing)?.items.length ?? 0,
     notifications: value(notifications) ?? [],
     partialError: failed.length ? String(failed[0].reason?.message ?? failed[0].reason) : null,
+    outdated,
   };
 }
 
@@ -55,6 +60,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     standingCount: data?.standingCount ?? 0,
     notifications: data?.notifications ?? [],
     error: error ?? data?.partialError ?? null,
+    outdated: data?.outdated ?? false,
     refresh: () => void reload(),
   };
   return <DeckContext.Provider value={value}>{children}</DeckContext.Provider>;

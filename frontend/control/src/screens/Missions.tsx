@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { api, post, type Mission, type Task } from "@/api";
+import { api, get, post, type ActionApproval, type Mission, type Task } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
 import WorkflowCanvas from "@/components/WorkflowCanvas";
 import { useDeck } from "@/lib/deck";
@@ -108,13 +108,32 @@ function Stepper({ tasks, selected, onSelect }: { tasks: Task[]; selected: strin
   );
 }
 
+/** Once staged (and not denied or failed), a follow-up cannot be staged twice. */
+function StageButton({ label, staged, disabled, onClick }: { label: string; staged: boolean; disabled: boolean; onClick: () => void }) {
+  if (staged)
+    return (
+      <button type="button" onClick={() => go("approvals")} className="rounded-xl px-2.5 py-1 text-xs font-semibold text-ok ring-1 ring-ok/40 hover:bg-ok/10" title="Already staged: open Approvals">
+        ✓ {label} staged
+      </button>
+    );
+  return (
+    <Button className="px-2.5 py-1 text-xs" disabled={disabled} onClick={onClick}>
+      Stage {label}
+    </Button>
+  );
+}
+
 /** Follow-up actions that only exist after a mission's review was approved. */
 function FollowUps({ mission }: { mission: Mission }) {
   const deck = useDeck();
   const { busy, error, run } = useAction();
   const [done, setDone] = useState<string | null>(null);
   const [emails, setEmails] = useState<string[]>([]);
+  // Actions already staged from this mission (denied/failed ones may be staged again).
+  const existing = useApi(() => get<ActionApproval[]>(`/actions?mission_id=${mission.id}`), [mission.id]);
   if (mission.status !== "COMPLETED") return null;
+  const live = (existing.data ?? []).filter((a) => a.status !== "DENIED" && a.status !== "FAILED");
+  const has = (tool: string, match: (inputs: Record<string, unknown>) => boolean) => live.some((a) => a.tool_id === tool && match(a.inputs));
   const outputs = (id: string) => (mission.tasks.find((t) => t.id === id)?.outputs ?? {}) as Record<string, unknown>;
   const stage = async (path: string, body: unknown, label: string) => {
     const result = await run(
@@ -125,11 +144,12 @@ function FollowUps({ mission }: { mission: Mission }) {
       setDone(`${label} staged. Approve it in the Approvals inbox.`);
       deck.refresh();
     }
+    await existing.reload();
   };
 
   let content: ReactNode = null;
   if (mission.planning?.contract === "mail_triage_v1") {
-    const messages = (outputs("summarize").messages ?? []) as { id: string; sender: string; subject: string; suspicious: boolean }[];
+    const messages = (outputs("summarize").messages ?? []) as { id: string; thread_id: string; sender: string; subject: string; suspicious: boolean }[];
     const drafts = new Set(((outputs("draft").drafts ?? []) as { email_id: string }[]).map((d) => d.email_id));
     const events = new Set(((outputs("tasks").calendar_suggestions ?? []) as { email_id: string }[]).map((e) => e.email_id));
     content = (
@@ -143,18 +163,27 @@ function FollowUps({ mission }: { mission: Mission }) {
             {!m.suspicious && (
               <>
                 {drafts.has(m.id) && (
-                  <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "send_draft", email_id: m.id }, "Reply")}>
-                    Stage reply
-                  </Button>
+                  <StageButton
+                    label="reply"
+                    staged={has("gmail_send", (i) => i.thread_id === m.thread_id)}
+                    disabled={busy}
+                    onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "send_draft", email_id: m.id }, "Reply")}
+                  />
                 )}
                 {events.has(m.id) && (
-                  <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "calendar_event", email_id: m.id }, "Calendar event")}>
-                    Stage event
-                  </Button>
+                  <StageButton
+                    label="event"
+                    staged={has("calendar_create_event", (i) => String(i.description ?? "").includes(`(subject: ${m.subject}`))}
+                    disabled={busy}
+                    onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "calendar_event", email_id: m.id }, "Calendar event")}
+                  />
                 )}
-                <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "archive", email_id: m.id }, "Archive")}>
-                  Stage archive
-                </Button>
+                <StageButton
+                  label="archive"
+                  staged={has("gmail_archive", (i) => i.message_id === m.id)}
+                  disabled={busy}
+                  onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "archive", email_id: m.id }, "Archive")}
+                />
               </>
             )}
           </li>
@@ -173,9 +202,12 @@ function FollowUps({ mission }: { mission: Mission }) {
               </Mono>{" "}
               {p.entity_id}: <span className="text-slate-400">{p.reason}</span>
             </span>
-            <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/home/${mission.id}/stage`, { entity_id: p.entity_id }, "Device action")}>
-              Stage
-            </Button>
+            <StageButton
+              label="action"
+              staged={has("ha_call_service", (i) => i.entity_id === p.entity_id)}
+              disabled={busy}
+              onClick={() => void stage(`/workflows/home/${mission.id}/stage`, { entity_id: p.entity_id }, "Device action")}
+            />
           </li>
         ))}
       </ul>

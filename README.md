@@ -245,6 +245,17 @@ The launcher prefers an existing `.venv-runtime` over `.venv`; use the selected
 interpreter for diagnostics too. Do not combine `-Demo` with `-SetupSample`.
 On another OS, from an installed environment: `python -m agentos serve --demo`.
 
+### Use AgentOS from Claude (MCP)
+
+A thin MCP server exposes missions and the approval inbox to Claude. It is read-only
+unless you set `AGENTOS_MCP_ROLE=operator`, and every decision needs `confirm=true` plus
+the exact evidence digest. See [docs/mcp.md](docs/mcp.md) for the Claude Code and
+Claude Desktop configuration.
+
+```powershell
+claude mcp add agentos --env AGENTOS_URL=http://127.0.0.1:8000 -- .\.venv\Scripts\python.exe -m agentos.mcp_server
+```
+
 ### 3. Keep optional model setup separate
 
 Generation remains disabled under the ₹0 budget. The prepared Ollama path uses

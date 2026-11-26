@@ -36,6 +36,12 @@ from agentos.services.standing import StandingMissionService
 from agentos.services.tools import ToolRegistry
 
 WEBHOOK_SKEW_SECONDS = 300
+KNOWN_CLIENTS = frozenset({"mcp"})
+
+
+def client_actor(client: str | None) -> str:
+    """Audit label for the local client that made a decision (UI by default)."""
+    return client if client in KNOWN_CLIENTS else "local"
 
 
 class RouteRequest(Definition):
@@ -108,10 +114,17 @@ def autonomy_router(
         return store.action(action_id)
 
     @router.post("/actions/{action_id}/decision")
-    async def decide_action(action_id: str, request: ActionDecision) -> ActionApproval:
+    async def decide_action(
+        action_id: str,
+        request: ActionDecision,
+        x_agentos_client: str | None = Header(default=None),
+    ) -> ActionApproval:
         require_operator(role)
         decided = store.decide(
-            action_id, request.payload_digest, request.decision == "approve", actor="local"
+            action_id,
+            request.payload_digest,
+            request.decision == "approve",
+            actor=client_actor(x_agentos_client),
         )
         if decided.status != ActionStatus.APPROVED:
             return decided

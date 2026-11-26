@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema.exceptions import ValidationError as SchemaValidationError
@@ -41,7 +41,7 @@ from agentos.adapters.scheduler import SchedulerExecutor
 from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.workspace import WorkspaceStore
-from agentos.api.autonomy import autonomy_router
+from agentos.api.autonomy import autonomy_router, client_actor
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
@@ -1139,8 +1139,12 @@ def create_app(
         return repository.approval(approval_id)
 
     @app.post("/approvals/{approval_id}/decision")
-    def decide_approval(approval_id: str, request: ApprovalDecision) -> Mission:
-        return approvals.decide(approval_id, request, role)
+    def decide_approval(
+        approval_id: str,
+        request: ApprovalDecision,
+        x_agentos_client: str | None = Header(default=None),
+    ) -> Mission:
+        return approvals.decide(approval_id, request, role, actor=client_actor(x_agentos_client))
 
     @app.get("/missions/{mission_id}/artifacts")
     def mission_artifacts(

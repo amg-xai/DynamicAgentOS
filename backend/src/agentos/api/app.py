@@ -686,6 +686,9 @@ def create_app(
                 "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                 "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
             )
+            # Pages revalidate so a rebuilt app is picked up; hashed assets may be cached.
+            if response.headers.get("content-type", "").startswith("text/html"):
+                response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.exception_handler(PermissionDenied)

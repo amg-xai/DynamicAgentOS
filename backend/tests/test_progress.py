@@ -246,3 +246,10 @@ def test_standing_view_shows_next_run_and_budget_used(demo_root: Path) -> None:
 def test_progress_unknown_mission(demo_root: Path, bad: str) -> None:
     api = TestClient(create_app(demo_root=demo_root), raise_server_exceptions=False)
     assert api.get(f"/missions/{bad}/progress").status_code == 404
+
+
+def test_app_pages_revalidate_so_rebuilds_are_seen(demo_root: Path) -> None:
+    api = TestClient(create_app(demo_root=demo_root))
+    page = api.get("/app/")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+    assert "default-src 'self'" in page.headers["content-security-policy"]

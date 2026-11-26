@@ -20,6 +20,8 @@ import type { DebugStats } from "@/deck/scene";
 import { useDeckSummary } from "@/deck/state";
 import { STATIONS, stationMode } from "@/deck/stations";
 import StandingPanel from "@/deck/Standing";
+import { DemoShowcase, LiveShowcase, SHOWCASE_TITLE } from "@/deck/showcase/Showcase";
+import { isShowcaseRole } from "@/deck/showcase/views";
 import Timeline, { RingTimer, stepText } from "@/deck/Timeline";
 import { Button, Mono, Panel, ScreenTitle } from "@/ui";
 
@@ -185,12 +187,9 @@ export default function Deck() {
   // What the focused mission is waiting for: result reviews and staged actions.
   const pending = useApi(
     async () => {
-      if (!focus) return { approvals: [], actions: [] as ActionApproval[] };
-      const [approvals, actions] = await Promise.all([
-        api.approvals(focus.id),
-        get<ActionApproval[]>(`/actions?mission_id=${focus.id}&status=PENDING`),
-      ]);
-      return { approvals: approvals.filter((a) => a.status === "PENDING"), actions };
+      if (!focus) return { approvals: [], actions: [] as ActionApproval[], all: [] as ActionApproval[] };
+      const [approvals, all] = await Promise.all([api.approvals(focus.id), get<ActionApproval[]>(`/actions?mission_id=${focus.id}`)]);
+      return { approvals: approvals.filter((a) => a.status === "PENDING"), actions: all.filter((a) => a.status === "PENDING"), all };
     },
     [focus?.id, focus?.version],
     8000,
@@ -405,6 +404,23 @@ export default function Deck() {
       <div className="sr-only" role="status" aria-live="polite">
         {live.announcement ?? `Mission Engine ${summary.core}. ${summary.reason}`}
       </div>
+
+      {demo.playing ? (
+        <div className="mt-6">
+          <Panel title="Role showcase · demo replay">
+            <DemoShowcase live={live} />
+          </Panel>
+        </div>
+      ) : (
+        focus &&
+        isShowcaseRole(focus.role_id) && (
+          <div className="mt-6">
+            <Panel title={SHOWCASE_TITLE[focus.role_id]}>
+              <LiveShowcase mission={focus} actions={pending.data?.all ?? []} />
+            </Panel>
+          </div>
+        )
+      )}
 
       {focus && !demo.playing && (
         <div className="mt-6">

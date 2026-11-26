@@ -49,7 +49,10 @@ MISSIONS: list[tuple[str, dict[str, Any]]] = [
     ("/workflows/mail", {"goal": "Triage my inbox"}),
     (
         "/workflows/shopping",
-        {"goal": "Find the best noise cancelling headphones under 10k", "must_have": ["anc"]},
+        {
+            "goal": "Find the best noise cancelling headphones under 10k",
+            "must_have": ["anc"],
+        },
     ),
     (
         "/workflows/trip",
@@ -67,6 +70,15 @@ MISSIONS: list[tuple[str, dict[str, Any]]] = [
         {
             "goal": "Bedtime routine and chores",
             "routine": "bedtime",
+            "allowed_entities": [
+                "light.living_room",
+                "light.bedroom",
+                "light.kitchen",
+                "switch.geyser",
+                "switch.tv_plug",
+                "fan.bedroom",
+                "climate.bedroom_ac",
+            ],
             "chores": [{"name": "Water plants", "every_days": 3}],
             "appliances": [{"name": "Kitchen RO", "kind": "water_purifier"}],
         },
@@ -81,7 +93,26 @@ MISSIONS: list[tuple[str, dict[str, Any]]] = [
     ),
 ]
 
-KEEP_DETAILS = {"status", "agent_id", "from", "to", "tool_id", "activity", "provider_mode"}
+KEEP_DETAILS = {
+    "status",
+    "agent_id",
+    "from",
+    "to",
+    "tool_id",
+    "activity",
+    "provider_mode",
+}
+
+
+def slim(outputs: dict[str, Any] | None) -> dict[str, Any]:
+    """Task outputs for the role showcases, without message bodies (subjects are enough)."""
+    out = dict(outputs or {})
+    if isinstance(out.get("messages"), list):
+        out["messages"] = [
+            {k: v for k, v in m.items() if k not in {"body", "rfc_message_id"}}
+            for m in out["messages"]
+        ]
+    return out
 
 
 def compact(event: dict[str, Any], start: datetime) -> dict[str, Any]:
@@ -105,7 +136,10 @@ def main() -> None:
     runs = []
     for path, body in MISSIONS:
         mission = api.post(path, json=body).json()
-        finished = api.post(f"/missions/{mission['id']}/run", json={"expected_version": 1}).json()
+        finished = api.post(
+            f"/missions/{mission['id']}/run", json={"expected_version": 1}
+        ).json()
+        outputs = {t["id"]: slim(t["outputs"]) for t in finished["tasks"]}
         events = api.get(f"/missions/{mission['id']}/events?limit=1000").json()
         start = datetime.fromisoformat(events[0]["timestamp"].replace("Z", "+00:00"))
         runs.append(
@@ -120,6 +154,7 @@ def main() -> None:
                         "agent_id": t["agent_id"],
                         "dependencies": t["dependencies"],
                         "review_required": t["review_required"],
+                        "outputs": outputs.get(t["id"], {}),
                     }
                     for t in mission["tasks"]
                 ],

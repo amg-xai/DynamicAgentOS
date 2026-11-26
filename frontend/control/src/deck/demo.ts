@@ -8,7 +8,7 @@ import { toDeckEvent, type DeckEvent, type RecordedTask } from "./reducer";
 interface Run {
   role: string;
   goal: string;
-  tasks: RecordedTask[];
+  tasks: (RecordedTask & { outputs?: Record<string, unknown> })[];
   events: { seq: number; ms: number; action: string; task: string | null; details: Record<string, unknown> }[];
 }
 
@@ -40,6 +40,8 @@ export function demoSchedule(): DemoSchedule[] {
 }
 
 export const DEMO_RECORDED_AT = (recorded as { recorded_at: string }).recorded_at;
+/** The recorded runs, with each task's real outputs, for the role showcases. */
+export const DEMO_RUNS: readonly Run[] = RUNS;
 export const DEMO_GOALS = RUNS.map((r) => ({ role: r.role, goal: r.goal }));
 
 export function useDemoPlayer(dispatch: (event: DeckEvent) => void, onReset: () => void) {

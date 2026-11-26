@@ -56,7 +56,7 @@ from agentos.api.home import allowlist as home_allowlist
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.api.shopping import ShoppingLauncher, shopping_router
-from agentos.api.sites import sites_router
+from agentos.api.sites import preferred_site, sites_router
 from agentos.api.stream import mission_stream
 from agentos.api.trip import trip_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
@@ -203,6 +203,10 @@ def create_app(
         or Path(os.environ.get("AGENTOS_ARTIFACTS", str(repository.path.parent / "artifacts")))
     )
     memory = WorkspaceStore(repository.path.parent / "workspace.sqlite3")
+
+    def choose_site(category: str) -> str | None:
+        return preferred_site(sites, memory, category)
+
     embedding_error = None
     if demo_root is None and embedder is None:
         try:
@@ -274,7 +278,7 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, home_executor)
-        trip_executor = TripExecutor(tools, role)
+        trip_executor = TripExecutor(tools, role, choose_site)
         for candidate in catalog.agents():
             try:
                 trip_kind(candidate)
@@ -288,7 +292,7 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, food_executor)
-        shopping_executor = ShoppingExecutor(tools, role)
+        shopping_executor = ShoppingExecutor(tools, role, choose_site)
         for candidate in catalog.agents():
             try:
                 shop_kind(candidate)

@@ -3,6 +3,7 @@
 from collections import defaultdict
 from typing import Any
 
+from agentos.adapters.handoff import SiteChooser, no_preference, report_handoff
 from agentos.domain.agents import AgentDefinition, AgentResult, ExecutionContext
 from agentos.domain.artifacts import ArtifactDraft
 from agentos.domain.governance import UserRole
@@ -58,9 +59,12 @@ class PriceHistoryTool:
 
 
 class ShoppingExecutor:
-    def __init__(self, tools: ToolRegistry, role: UserRole) -> None:
+    def __init__(
+        self, tools: ToolRegistry, role: UserRole, choose_site: SiteChooser = no_preference
+    ) -> None:
         self.tools = tools
         self.role = role
+        self.choose_site = choose_site
 
     async def execute(
         self, agent: AgentDefinition, inputs: dict[str, Any], context: ExecutionContext
@@ -125,6 +129,15 @@ class ShoppingExecutor:
             inputs.get("watch_below"),
         )
         outputs = output.model_dump(mode="json")
+        # Where you could buy it yourself: a search on your shopping site. Never purchased.
+        report_handoff(
+            self.tools,
+            agent,
+            context,
+            self.choose_site,
+            "shopping",
+            Requirements.model_validate(inputs["requirements"]).query,
+        )
         return AgentResult(
             outputs=outputs,
             artifacts=tuple(

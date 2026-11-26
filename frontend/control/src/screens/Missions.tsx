@@ -1,8 +1,8 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { api, get, post, type ActionApproval, type Mission, type Task } from "@/api";
+import { api, get, post, type ActionApproval, type Mission, type MissionEvent, type Task } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
-import WorkflowCanvas from "@/components/WorkflowCanvas";
+import WorkflowCanvas, { type Playback } from "@/components/WorkflowCanvas";
 import { useDeck } from "@/lib/deck";
 import { useAction, useApi, useDebounced } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
@@ -279,16 +279,45 @@ function MissionView({ id }: { id: string }) {
   const deck = useDeck();
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<"workflow" | "3d">("workflow");
-  const [replayKey, setReplayKey] = useState(0);
+  const [play, setPlay] = useState<Playback | null>(null);
+  const [live, setLive] = useState(false);
+  const [streamed, setStreamed] = useState<MissionEvent[]>([]);
+  const stream = useRef<EventSource | null>(null);
   const mission = useApi(() => api.mission(id), [id], 4000);
   const events = useApi(() => api.events(id), [id], 4000);
   const artifacts = useApi(() => api.artifacts(id), [id, mission.data?.version], undefined);
   const { busy, error, run } = useAction();
+  // The stored log plus anything pushed live by the stream, once each, in order.
+  const log = useMemo(() => {
+    const bySeq = new Map<number, MissionEvent>();
+    for (const e of [...(events.data ?? []), ...streamed]) bySeq.set(e.sequence, e);
+    return [...bySeq.values()].sort((a, b) => a.sequence - b.sequence);
+  }, [events.data, streamed]);
+  useEffect(() => () => stream.current?.close(), []);
   const m = mission.data;
   if (!m) return <div className="py-20 text-center"><ErrorBox error={mission.error} />{!mission.error && <span className="font-mono text-sm text-slate-500">Loading mission…</span>}</div>;
   const task = m.tasks.find((t) => t.id === selected) ?? null;
   const runnable = !["COMPLETED", "CANCELLED", "WAITING_APPROVAL", "RUNNING"].includes(m.status);
   const runIt = async () => {
+    // Open the live stream first so every step the run records animates as it lands.
+    const after = log.length ? log[log.length - 1].sequence : 0;
+    stream.current?.close();
+    setStreamed([]);
+    const source = new EventSource(`/missions/${m.id}/stream?after=${after}`);
+    stream.current = source;
+    source.addEventListener("mission_event", (e) => {
+      const event = JSON.parse((e as MessageEvent<string>).data) as MissionEvent;
+      setStreamed((prev) => [...prev, event]);
+    });
+    const finish = () => {
+      source.close();
+      setLive(false);
+      void events.reload();
+    };
+    source.addEventListener("end", finish);
+    source.addEventListener("timeout", finish);
+    setLive(true);
+    setPlay({ from: after + 1, key: Date.now() });
     const updated = await run(
       () => api.run(m),
       (result) => {
@@ -299,11 +328,12 @@ function MissionView({ id }: { id: string }) {
         return { title: `Mission ${result.status.toLowerCase().replaceAll("_", " ")}`, body: `${done}/${result.tasks.length} tasks completed.` };
       },
     );
-    if (updated) {
-      await Promise.all([mission.reload(), events.reload()]);
-      setReplayKey((k) => k + 1);
-      deck.refresh();
-    }
+    await Promise.all([mission.reload(), events.reload()]);
+    // The stream ends by itself once the mission settles; this is only a safety net.
+    window.setTimeout(() => {
+      if (stream.current === source) finish();
+    }, 3000);
+    if (updated) deck.refresh();
   };
 
   return (
@@ -331,15 +361,28 @@ function MissionView({ id }: { id: string }) {
         <Stepper tasks={m.tasks} selected={selected} onSelect={setSelected} />
       </Panel>
       <div className="grid gap-6">
-        <div className="glass relative h-[420px] overflow-hidden rounded-2xl">
+        <div className="glass relative overflow-hidden rounded-2xl">
           {view === "workflow" ? (
-            <WorkflowCanvas tasks={m.tasks} events={events.data ?? []} selected={selected} onSelect={setSelected} replayKey={replayKey} />
+            <WorkflowCanvas
+              tasks={m.tasks}
+              events={log}
+              selected={selected}
+              onSelect={setSelected}
+              play={play}
+              live={live}
+              linksOpen={m.status === "COMPLETED"}
+              sites={deck.sites}
+              role={m.role_id}
+              lite={lite}
+            />
           ) : lite ? (
-            <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-500">3D graph is off in Performance mode. Use the workflow view.</div>
+            <div className="flex h-[460px] items-center justify-center p-6 text-center text-sm text-slate-500">3D graph is off in Performance mode. Use the workflow view.</div>
           ) : (
-            <Suspense fallback={<div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">Booting 3D graph…</div>}>
-              <MissionGraph tasks={m.tasks} selected={selected} onSelect={setSelected} running={busy || m.status === "RUNNING"} />
-            </Suspense>
+            <div className="h-[460px]">
+              <Suspense fallback={<div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">Booting 3D graph…</div>}>
+                <MissionGraph tasks={m.tasks} selected={selected} onSelect={setSelected} running={busy || m.status === "RUNNING"} />
+              </Suspense>
+            </div>
           )}
           <div className="absolute right-3 top-3 z-10 flex gap-1 rounded-lg bg-black/50 p-1">
             {(["workflow", "3d"] as const).map((v) => (
@@ -400,7 +443,7 @@ function MissionView({ id }: { id: string }) {
         <Panel title="Event timeline">
           <ul className="max-h-[32rem] space-y-2 overflow-auto pr-1">
             <AnimatePresence initial={false}>
-              {[...(events.data ?? [])].reverse().map((e) => (
+              {[...log].reverse().map((e) => (
                 <motion.li key={e.sequence} layout initial={{ opacity: 0, y: -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm text-slate-200">{e.action.replaceAll("_", " ")}</span>

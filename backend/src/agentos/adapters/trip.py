@@ -3,6 +3,7 @@
 from datetime import timedelta
 from typing import Any
 
+from agentos.adapters.handoff import SiteChooser, no_preference, report_handoff
 from agentos.domain.agents import AgentDefinition, AgentResult, ExecutionContext
 from agentos.domain.artifacts import ArtifactDraft
 from agentos.domain.governance import UserRole
@@ -18,9 +19,12 @@ def _request(inputs: dict[str, Any], **defaults: Any) -> TripRequest:
 
 
 class TripExecutor:
-    def __init__(self, tools: ToolRegistry, role: UserRole) -> None:
+    def __init__(
+        self, tools: ToolRegistry, role: UserRole, choose_site: SiteChooser = no_preference
+    ) -> None:
         self.tools = tools
         self.role = role
+        self.choose_site = choose_site
 
     async def execute(
         self, agent: AgentDefinition, inputs: dict[str, Any], context: ExecutionContext
@@ -79,6 +83,10 @@ class TripExecutor:
                 )
             options = trip.transport_and_stay(
                 request, budget, transport, hotels["options"], hotels["provenance"]["source"]
+            )
+            # Where you would book it yourself: a search on your travel site. Never booked.
+            report_handoff(
+                self.tools, agent, context, self.choose_site, "travel", request.destination
             )
             return AgentResult(outputs=options.model_dump(mode="json"))
         if kind == "trip_itinerary":

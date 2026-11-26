@@ -285,6 +285,12 @@ per-role branches; legacy plans (contract unset) keep their code paths and their
 digests stay byte-identical. Contract missions always bind the plan digest into the
 approval payload. The Study Scheduler (`study_schedule_v1`) is the first contract.
 
+**Cross-role missions** stay single missions on the same engine: a coordinating
+`assistant` role owns a contract whose agents reuse other roles' services (for example
+the Student scheduler) and tools. External effects are staged only by an explicit apply
+step after review, each with its own approval. Reminders are internal (mission schema v4)
+and are delivered by the standing-mission loop. See [cross-role missions](docs/cross-role.md).
+
 **Routing** (`services/routing.py`) maps a free-text goal to a role using `keywords`
 declared in role manifests. No match or a tie is rejected with the supported roles.
 **Preferences** per role live in the workspace (memory) database v4 and can be listed

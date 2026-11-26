@@ -204,6 +204,9 @@ class StandingMissionService:
 
     async def tick(self) -> list[str]:
         now = self._clock()
+        deliver = getattr(self.store, "deliver_due_reminders", None)
+        if deliver is not None:
+            deliver(now)
         started = []
         for standing in self.store.standings():
             if is_due(standing, now) and standing.id not in self.running():

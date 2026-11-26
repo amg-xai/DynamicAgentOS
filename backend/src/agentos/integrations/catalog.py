@@ -188,7 +188,8 @@ GMAIL_SEND = ToolDefinition(
             "to": ADDRESS,
             "subject": {"type": "string", "minLength": 1, "maxLength": 300},
             "body": {"type": "string", "minLength": 1, "maxLength": 3000},
-            "thread_id": GOOGLE_ID,
+            # Empty for a new email; a Gmail thread id for a reply.
+            "thread_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{0,64}$"},
             "in_reply_to": {"type": "string", "maxLength": 300},
         },
         "required": ["to", "subject", "body", "thread_id", "in_reply_to"],
@@ -501,7 +502,44 @@ HA_CALL_SERVICE = ToolDefinition(
     },
 )
 
+_EVENT = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string", "minLength": 1, "maxLength": 300},
+        "description": {"type": "string", "maxLength": 1000},
+        "start": {"type": "string", "maxLength": 40},
+        "end": {"type": "string", "maxLength": 40},
+    },
+    "required": ["summary", "description", "start", "end"],
+    "additionalProperties": False,
+}
+
+CALENDAR_CREATE_EVENTS = ToolDefinition(
+    id="calendar_create_events",
+    description="Create a reviewed batch of events on your primary calendar. One approval.",
+    permissions=(Permission.EXECUTE,),
+    high_impact=True,
+    tier=AutonomyTier.APPROVAL,
+    input_schema={
+        "type": "object",
+        "properties": {"events": {"type": "array", "minItems": 1, "maxItems": 60, "items": _EVENT}},
+        "required": ["events"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "created": {"type": "integer", "minimum": 0},
+            "event_ids": {"type": "array", "maxItems": 60},
+            "provenance": PROVENANCE_SCHEMA,
+        },
+        "required": ["created", "event_ids", "provenance"],
+        "additionalProperties": False,
+    },
+)
+
 INTEGRATION_TOOLS: tuple[ToolDefinition, ...] = (
+    CALENDAR_CREATE_EVENTS,
     HA_STATES,
     HA_CALL_SERVICE,
     PLACES_SEARCH,
@@ -526,6 +564,7 @@ TOOL_PROVIDERS: dict[str, str] = {
     "gmail_send": "gmail",
     "gmail_archive": "gmail",
     "calendar_create_event": "google_calendar",
+    "calendar_create_events": "google_calendar",
     "product_search": "product_search",
     "places_search": "places",
     "route_matrix": "routing",
@@ -691,6 +730,10 @@ class Integrations:
         tools.register(
             CALENDAR_CREATE_EVENT,
             GatewayTool(self.gateways["google_calendar"], "create_event"),
+        )
+        tools.register(
+            CALENDAR_CREATE_EVENTS,
+            GatewayTool(self.gateways["google_calendar"], "create_events"),
         )
         tools.register(PRODUCT_SEARCH, GatewayTool(self.gateways["product_search"], "search"))
         tools.register(PLACES_SEARCH, GatewayTool(self.gateways["places"], "search"))

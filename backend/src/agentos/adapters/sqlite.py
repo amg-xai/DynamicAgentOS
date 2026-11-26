@@ -29,7 +29,7 @@ from agentos.domain.tools import ToolCallEvent
 
 
 class SQLiteMissionRepository:
-    SCHEMA_VERSION = 3
+    SCHEMA_VERSION = 4
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -37,7 +37,7 @@ class SQLiteMissionRepository:
         with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, self.SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, self.SCHEMA_VERSION):
                 raise RuntimeError(f"Unsupported database schema version: {version}")
             if version == 0:
                 connection.execute(
@@ -56,6 +56,8 @@ class SQLiteMissionRepository:
                 self._migrate_v2(connection)
             if version < 3:
                 self._migrate_v3(connection)
+            if version < 4:
+                self._migrate_v4(connection)
 
     @staticmethod
     def _migrate_v2(connection: sqlite3.Connection) -> None:
@@ -97,6 +99,17 @@ class SQLiteMissionRepository:
             "payload TEXT NOT NULL)"
         )
         connection.execute("PRAGMA user_version = 3")
+
+    @staticmethod
+    def _migrate_v4(connection: sqlite3.Connection) -> None:
+        """Scheduled reminders, delivered to the inbox by the standing-mission loop."""
+        connection.execute(
+            "CREATE TABLE reminders (id TEXT PRIMARY KEY, "
+            "mission_id TEXT REFERENCES missions(id), due_at TEXT NOT NULL, "
+            "delivered INTEGER NOT NULL DEFAULT 0, payload TEXT NOT NULL)"
+        )
+        connection.execute("CREATE INDEX reminders_due ON reminders(delivered, due_at)")
+        connection.execute("PRAGMA user_version = 4")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=5)

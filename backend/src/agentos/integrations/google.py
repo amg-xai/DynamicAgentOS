@@ -149,7 +149,8 @@ class GmailProvider:
             sent = await self.http.request_json(
                 "POST",
                 f"{GMAIL}/messages/send",
-                json_body={"raw": raw, "threadId": params["thread_id"]},
+                json_body={"raw": raw}
+                | ({"threadId": params["thread_id"]} if params["thread_id"] else {}),
                 headers=headers,
             )
             return {"sent": True, "message_id": str(sent.get("id", ""))}
@@ -174,6 +175,23 @@ class GoogleCalendarProvider:
         self.auth = auth
 
     async def call(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        if operation == "create_events":
+            headers = await self.auth.headers()
+            ids = []
+            for item in params["events"]:
+                created = await self.http.request_json(
+                    "POST",
+                    CALENDAR,
+                    json_body={
+                        "summary": item["summary"],
+                        "description": item["description"],
+                        "start": {"dateTime": item["start"]},
+                        "end": {"dateTime": item["end"]},
+                    },
+                    headers=headers,
+                )
+                ids.append(str(created.get("id", "")))
+            return {"created": len(ids), "event_ids": ids}
         if operation != "create_event":
             raise IntegrationFailure("unsupported_operation")
         event = await self.http.request_json(

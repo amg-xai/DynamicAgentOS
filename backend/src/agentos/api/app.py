@@ -26,6 +26,7 @@ from agentos.adapters.demo import (
 )
 from agentos.adapters.developer import DeveloperExecutor, register_local_tools
 from agentos.adapters.embeddings import EmbeddingSettings, OllamaEmbeddings
+from agentos.adapters.exam_prep import ExamPrepExecutor
 from agentos.adapters.home import HomeExecutor
 from agentos.adapters.local_tools import LocalWorkspaceTools
 from agentos.adapters.mail import MailExecutor
@@ -46,6 +47,7 @@ from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, St
 from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router, client_actor
+from agentos.api.exam_prep import exam_prep_router
 from agentos.api.home import HomeLauncher, home_router
 from agentos.api.home import allowlist as home_allowlist
 from agentos.api.mail import MailLauncher, mail_router
@@ -102,6 +104,7 @@ from agentos.services.creator_planning import (
     validate_creator_plan,
 )
 from agentos.services.developer import developer_mission
+from agentos.services.exam_prep_planning import xr_kind
 from agentos.services.execution import ExecutorRegistry
 from agentos.services.home_planning import home_agents, home_kind
 from agentos.services.mail_planning import mail_agents, mail_kind
@@ -247,6 +250,13 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, scheduler_executor)
+        exam_executor = ExamPrepExecutor()
+        for candidate in catalog.agents():
+            try:
+                xr_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, exam_executor)
         home_executor = HomeExecutor(tools, role)
         for candidate in catalog.agents():
             try:
@@ -1263,6 +1273,17 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(
+        exam_prep_router(
+            role=role,
+            missions=missions,
+            registry=catalog,
+            executors=bindings,
+            repository=repository,
+            store=autonomy_store,
+            tools=tools,
+        )
+    )
     app.include_router(
         home_router(
             role=role,

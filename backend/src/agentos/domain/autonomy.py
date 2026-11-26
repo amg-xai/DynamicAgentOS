@@ -188,6 +188,15 @@ class Notification(Definition):
     read: bool = False
 
 
+class ScheduledReminder(Definition):
+    id: Text
+    mission_id: str | None = None
+    due_at: datetime
+    title: str = Field(min_length=1, max_length=160)
+    body: str = Field(default="", max_length=2000)
+    delivered: bool = False
+
+
 class PreferenceValue(Definition):
     value: Any
 

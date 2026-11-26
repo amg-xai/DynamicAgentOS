@@ -17,6 +17,7 @@ from agentos.domain.autonomy import (
     ActionStatus,
     IntegrationCallEvent,
     Notification,
+    ScheduledReminder,
     StandingMission,
 )
 from agentos.domain.missions import MissionNotFound, NewEvent, StateConflict
@@ -28,8 +29,8 @@ class SQLiteAutonomyStore:
         self.path = path
         with closing(self._connect()) as connection:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version < 3:
-            raise RuntimeError("Mission database must be migrated to v3 before autonomy storage")
+        if version < 4:
+            raise RuntimeError("Mission database must be migrated to v4 before autonomy storage")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=5)
@@ -213,6 +214,13 @@ class SQLiteAutonomyStore:
             (mission_id, event.model_dump_json()),
         )
 
+    def record_mission_event(self, mission_id: str, event: NewEvent) -> None:
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO mission_events(mission_id, payload) VALUES (?, ?)",
+                (mission_id, event.model_dump_json()),
+            )
+
     def record_action_event(self, event: ToolCallEvent) -> None:
         """Audit for approved actions, which run after the mission's run claim is released."""
         with closing(self._connect()) as connection, connection:
@@ -309,6 +317,77 @@ class SQLiteAutonomyStore:
     def mark_read(self, notification_id: str) -> None:
         with closing(self._connect()) as connection, connection:
             connection.execute("UPDATE notifications SET read = 1 WHERE id = ?", (notification_id,))
+
+    # ------------------------------------------------------------------ reminders
+
+    def add_reminders(self, reminders: list[ScheduledReminder]) -> list[ScheduledReminder]:
+        with closing(self._connect()) as connection, connection:
+            for reminder in reminders:
+                connection.execute(
+                    "INSERT INTO reminders(id, mission_id, due_at, payload) VALUES (?, ?, ?, ?)",
+                    (
+                        reminder.id,
+                        reminder.mission_id,
+                        reminder.due_at.astimezone(UTC).isoformat(),
+                        reminder.model_dump_json(),
+                    ),
+                )
+        return reminders
+
+    def reminders(
+        self, mission_id: str | None = None, pending_only: bool = False
+    ) -> list[ScheduledReminder]:
+        clauses, args = [], []
+        if mission_id is not None:
+            clauses.append("mission_id = ?")
+            args.append(mission_id)
+        if pending_only:
+            clauses.append("delivered = 0")
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                f"SELECT payload, delivered FROM reminders{where} ORDER BY due_at LIMIT 500", args
+            ).fetchall()
+        return [
+            ScheduledReminder.model_validate_json(row[0]).model_copy(
+                update={"delivered": bool(row[1])}
+            )
+            for row in rows
+        ]
+
+    def delete_reminder(self, reminder_id: str) -> None:
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute("DELETE FROM reminders WHERE id = ?", (reminder_id,))
+        if cursor.rowcount != 1:
+            raise MissionNotFound(f"Reminder {reminder_id} not found")
+
+    def deliver_due_reminders(self, now: datetime) -> int:
+        """Post due reminders to the inbox exactly once."""
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                "SELECT id, payload FROM reminders WHERE delivered = 0 AND due_at <= ? "
+                "ORDER BY due_at LIMIT 100",
+                (now.astimezone(UTC).isoformat(),),
+            ).fetchall()
+            for reminder_id, payload in rows:
+                reminder = ScheduledReminder.model_validate_json(payload)
+                connection.execute(
+                    "UPDATE reminders SET delivered = 1 WHERE id = ?", (reminder_id,)
+                )
+                note = Notification(
+                    id=str(uuid4()),
+                    created_at=now,
+                    title=reminder.title[:160],
+                    body=reminder.body[:2000],
+                    level="info",
+                    mission_id=reminder.mission_id,
+                )
+                connection.execute(
+                    "INSERT INTO notifications(id, created_at, payload) VALUES (?, ?, ?)",
+                    (note.id, note.created_at.isoformat(), note.model_dump_json()),
+                )
+        return len(rows)
 
     # ------------------------------------------------------------------ integration audit
 

@@ -1,0 +1,35 @@
+{
+  "kind": "role",
+  "schema_version": 1,
+  "role": {
+    "id": "assistant",
+    "name": "Personal Assistant (cross-role)",
+    "description": "Coordinates several roles in one reviewed mission. Exam prep: a verified study timetable, a calendar batch, reminders and follow-up emails; calendar and emails each need approval.",
+    "agents": [
+      "xr_schedule",
+      "xr_calendar",
+      "xr_reminders",
+      "xr_followups",
+      "xr_review",
+      "xr_planner"
+    ],
+    "tools": [
+      "calendar_create_events",
+      "gmail_send"
+    ],
+    "keywords": [
+      "exam in",
+      "exams in",
+      "exam prep",
+      "prepare for my exam",
+      "prepare for exams",
+      "days to my exam",
+      "before my exam",
+      "prepare for my exams"
+    ],
+    "examples": [
+      "Exam in 20 days: schedule, calendar, reminders and email my study partner.",
+      "Prepare for my exams: Maths on 16 Dec, Physics on 12 Dec."
+    ]
+  }
+}

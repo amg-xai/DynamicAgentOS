@@ -1,5 +1,6 @@
 """Shared fixtures. Tests never touch the user's .agentos data or the network."""
 
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,8 +10,21 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 
 
+SECRET_PREFIXES = ("GOOGLE_", "TAVILY_", "TELEGRAM_", "GROQ_")
+
+
 @pytest.fixture(autouse=True)
 def _isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Some legacy modules call load_dotenv() on import; tests must never see a developer's
+    # real credentials or live integration modes (opt-in live tests set them explicitly).
+    live_test = os.environ.get("AGENTOS_LIVE_GOOGLE_TEST") == "1"
+    for name in list(os.environ):
+        if (name.startswith("AGENTOS_") and name.endswith("_MODE")) or (
+            name.startswith(SECRET_PREFIXES) and not (live_test and name.startswith("GOOGLE_"))
+        ):
+            if live_test and name in ("AGENTOS_GMAIL_MODE", "AGENTOS_GOOGLE_CALENDAR_MODE"):
+                continue
+            monkeypatch.delenv(name, raising=False)
     for name in (
         "AGENTOS_ALLOW_LIVE_MODELS",
         "AGENTOS_ALLOW_LOCAL_MODELS",

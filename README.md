@@ -62,6 +62,7 @@ fixed scenarios and scripted generation; it cannot answer arbitrary requests.
 | **Email & Task Manager**  | Read-only Gmail triage with injection flagging, tasks, calendar suggestions and drafts; send/archive/events need approval. |
 | **Shopping Assistant**    | Budget-aware ranked shortlist with specs, observed price trend, pros/cons and source links; price alerts; never purchases. |
 | **Trip Planner**          | OSM attractions, budget split, transport/stay options, route-ordered schedule within opening hours, cost table; never books. |
+| **Home Manager**          | Chore reminders, maintenance schedule, energy estimates, allowlisted device proposals; approval + dry run by default. |
 | **Study Scheduler**       | Deterministic OR-Tools CP-SAT exam timetable with independent verification, `.ics` export and progress re-planning; no model needed.   |
 
 Mission Control exposes role/agent discovery, mission creation, task dependencies,

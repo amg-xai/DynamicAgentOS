@@ -22,6 +22,11 @@ from agentos.integrations.base import (
     fixture_response,
 )
 from agentos.integrations.google import GmailProvider, GoogleAuth, GoogleCalendarProvider
+from agentos.integrations.home_assistant import (
+    HomeAssistantProvider,
+    HomeServiceTool,
+    HomeStatesTool,
+)
 from agentos.integrations.http import IntegrationHttpClient
 from agentos.integrations.notify import NotifyWebhookProvider
 from agentos.integrations.products import ProductSearchProvider
@@ -444,7 +449,61 @@ TRAVEL_SEARCH = ToolDefinition(
     },
 )
 
+ENTITY = {"type": "string", "pattern": r"^[a-z_]{1,40}\.[a-z0-9_]{1,80}$"}
+
+HA_STATES = ToolDefinition(
+    id="ha_states",
+    description="Read the state of allowlisted Home Assistant entities (never locks/alarms).",
+    permissions=(Permission.READ,),
+    tier=AutonomyTier.AUTO,
+    input_schema={
+        "type": "object",
+        "properties": {"entity_ids": {"type": "array", "maxItems": 50, "items": ENTITY}},
+        "required": ["entity_ids"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "devices": {"type": "array", "maxItems": 50},
+            "provenance": PROVENANCE_SCHEMA,
+        },
+        "required": ["devices", "provenance"],
+        "additionalProperties": False,
+    },
+)
+
+HA_CALL_SERVICE = ToolDefinition(
+    id="ha_call_service",
+    description="Turn an allowlisted device on or off. Approval required; dry run by default.",
+    permissions=(Permission.EXECUTE,),
+    high_impact=True,
+    tier=AutonomyTier.APPROVAL,
+    input_schema={
+        "type": "object",
+        "properties": {
+            "domain": {"enum": ["light", "switch", "fan", "media_player", "climate"]},
+            "service": {"enum": ["turn_on", "turn_off"]},
+            "entity_id": ENTITY,
+        },
+        "required": ["domain", "service", "entity_id"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "called": {"type": "boolean"},
+            "dry_run": {"type": "boolean"},
+            "message": {"type": "string", "maxLength": 400},
+        },
+        "required": ["called", "dry_run", "message"],
+        "additionalProperties": False,
+    },
+)
+
 INTEGRATION_TOOLS: tuple[ToolDefinition, ...] = (
+    HA_STATES,
+    HA_CALL_SERVICE,
     PLACES_SEARCH,
     ROUTE_MATRIX,
     TRAVEL_SEARCH,
@@ -471,6 +530,8 @@ TOOL_PROVIDERS: dict[str, str] = {
     "places_search": "places",
     "route_matrix": "routing",
     "travel_search": "travel",
+    "ha_states": "home_assistant",
+    "ha_call_service": "home_assistant",
 }
 
 
@@ -599,6 +660,7 @@ class Integrations:
             (PlacesProvider(self.http), frozenset({"search"})),
             (RoutingProvider(self.http), frozenset({"table"})),
             (AmadeusProvider(self.http), frozenset({"flights", "hotels"})),
+            (HomeAssistantProvider(self.http), frozenset({"states"})),
         ]
         self.gateways = {
             provider.id: IntegrationGateway(provider, record, mode=mode, cacheable=reads)
@@ -608,6 +670,12 @@ class Integrations:
     def mode_of_tool(self, tool_id: str) -> IntegrationMode | None:
         provider = TOOL_PROVIDERS.get(tool_id)
         return self.gateways[provider].mode if provider else None
+
+    def register_home(self, tools: ToolRegistry, allowlist: Callable[[], set[str]]) -> None:
+        """Home tools need the live allowlist (a user preference), so the app wires them."""
+        gateway = self.gateways["home_assistant"]
+        tools.register(HA_STATES, HomeStatesTool(gateway))
+        tools.register(HA_CALL_SERVICE, HomeServiceTool(gateway, allowlist))
 
     def health(self) -> list[ProviderHealth]:
         return [self.gateways[key].health() for key in sorted(self.gateways)]

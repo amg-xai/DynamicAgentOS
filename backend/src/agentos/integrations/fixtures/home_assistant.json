@@ -1,0 +1,20 @@
+{
+  "provider": "home_assistant",
+  "label": "Simulated home. No real devices are read or changed.",
+  "operations": {
+    "states": [
+      {"response": {"states": [
+        {"entity_id": "light.living_room", "state": "on", "attributes": {"friendly_name": "Living room light", "brightness": 200}},
+        {"entity_id": "light.bedroom", "state": "on", "attributes": {"friendly_name": "Bedroom light", "brightness": 120}},
+        {"entity_id": "light.kitchen", "state": "off", "attributes": {"friendly_name": "Kitchen light"}},
+        {"entity_id": "switch.geyser", "state": "on", "attributes": {"friendly_name": "Geyser", "current_power_w": 2000}},
+        {"entity_id": "switch.tv_plug", "state": "on", "attributes": {"friendly_name": "TV smart plug", "current_power_w": 90}},
+        {"entity_id": "fan.bedroom", "state": "on", "attributes": {"friendly_name": "Bedroom fan", "current_power_w": 60}},
+        {"entity_id": "climate.bedroom_ac", "state": "cool", "attributes": {"friendly_name": "Bedroom AC", "temperature": 18, "current_power_w": 1400}},
+        {"entity_id": "media_player.living_room_tv", "state": "playing", "attributes": {"friendly_name": "Living room TV"}},
+        {"entity_id": "lock.front_door", "state": "unlocked", "attributes": {"friendly_name": "Front door lock"}}
+      ]}}
+    ],
+    "call": [{"response": {"called": false}}]
+  }
+}

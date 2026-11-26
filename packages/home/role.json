@@ -1,0 +1,41 @@
+{
+  "kind": "role",
+  "schema_version": 1,
+  "role": {
+    "id": "home",
+    "name": "Home Manager",
+    "description": "Chore reminders, appliance maintenance schedule, energy estimates and device proposals for allowlisted Home Assistant entities. Device actions need approval and are dry runs by default.",
+    "agents": [
+      "home_devices",
+      "home_tasks",
+      "home_maintenance",
+      "home_energy",
+      "home_planner"
+    ],
+    "tools": [
+      "ha_states",
+      "ha_call_service"
+    ],
+    "keywords": [
+      "home",
+      "house",
+      "chores",
+      "chore",
+      "maintenance",
+      "appliance",
+      "appliances",
+      "lights",
+      "devices",
+      "energy",
+      "electricity",
+      "bedtime",
+      "smart home",
+      "geyser",
+      "ac filter"
+    ],
+    "examples": [
+      "Bedtime routine: what should be switched off?",
+      "Plan my chores and appliance maintenance this month."
+    ]
+  }
+}

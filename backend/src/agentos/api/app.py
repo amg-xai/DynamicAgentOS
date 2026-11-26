@@ -26,6 +26,7 @@ from agentos.adapters.demo import (
 )
 from agentos.adapters.developer import DeveloperExecutor, register_local_tools
 from agentos.adapters.embeddings import EmbeddingSettings, OllamaEmbeddings
+from agentos.adapters.home import HomeExecutor
 from agentos.adapters.local_tools import LocalWorkspaceTools
 from agentos.adapters.mail import MailExecutor
 from agentos.adapters.manifests import load_registry
@@ -45,6 +46,8 @@ from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, St
 from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router, client_actor
+from agentos.api.home import HomeLauncher, home_router
+from agentos.api.home import allowlist as home_allowlist
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.api.shopping import ShoppingLauncher, shopping_router
@@ -100,6 +103,7 @@ from agentos.services.creator_planning import (
 )
 from agentos.services.developer import developer_mission
 from agentos.services.execution import ExecutorRegistry
+from agentos.services.home_planning import home_agents, home_kind
 from agentos.services.mail_planning import mail_agents, mail_kind
 from agentos.services.memory import SemanticMemory
 from agentos.services.missions import MissionService
@@ -230,6 +234,7 @@ def create_app(
     )
     integrations.register(tools, autonomy_store)
     tools.register(PRICE_HISTORY, PriceHistoryTool(repository))
+    integrations.register_home(tools, lambda: home_allowlist(memory))
     standing_missions = StandingMissionService(
         autonomy_store, budgets, known_roles=lambda: {item.id for item in catalog.roles()}
     )
@@ -242,6 +247,13 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, scheduler_executor)
+        home_executor = HomeExecutor(tools, role)
+        for candidate in catalog.agents():
+            try:
+                home_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, home_executor)
         trip_executor = TripExecutor(tools, role)
         for candidate in catalog.agents():
             try:
@@ -525,6 +537,24 @@ def create_app(
             )
 
     orchestrator = Orchestrator(catalog, repository, bindings, storage)
+    try:
+        home_agents(catalog)
+    except StateConflict:
+        pass  # home role not installed
+    else:
+        standing_missions.register_launcher(
+            "home",
+            HomeLauncher(
+                missions=missions,
+                repository=repository,
+                orchestrator=orchestrator,
+                memory=memory,
+                registry=catalog,
+                executors=bindings,
+                tools=tools,
+                notifier=autonomy_store,
+            ),
+        )
     try:
         shop_agents(catalog)
     except StateConflict:
@@ -1233,6 +1263,18 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(
+        home_router(
+            role=role,
+            missions=missions,
+            registry=catalog,
+            executors=bindings,
+            repository=repository,
+            memory=memory,
+            tools=tools,
+            actions=autonomy_store.actions,
+        )
+    )
     app.include_router(
         trip_router(role=role, missions=missions, registry=catalog, executors=bindings)
     )

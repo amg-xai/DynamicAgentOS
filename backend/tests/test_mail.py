@@ -248,3 +248,19 @@ def test_oauth_scopes_are_least_privilege() -> None:
 
 
 CTX = ExecutionContext(workspace_id="local", mission_id="m", task_id="t")
+
+
+def test_save_to_env_replaces_and_preserves(tmp_path: Any) -> None:
+    from agentos.integrations.google_auth_cli import save_to_env
+
+    env = tmp_path / ".env"
+    env.write_text(
+        "# comment\nGOOGLE_CLIENT_ID=abc\nAGENTOS_GMAIL_MODE=offline\n", encoding="utf-8"
+    )
+    save_to_env(env, {"AGENTOS_GMAIL_MODE": "live", "GOOGLE_REFRESH_TOKEN": "tok"})
+    assert env.read_text(encoding="utf-8").splitlines() == [
+        "# comment",
+        "GOOGLE_CLIENT_ID=abc",
+        "AGENTOS_GMAIL_MODE=live",
+        "GOOGLE_REFRESH_TOKEN=tok",
+    ]

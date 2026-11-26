@@ -48,12 +48,20 @@ def main() -> None:
     parser.add_argument(
         "--allow-archive", action="store_true", help="google-auth: also request gmail.modify"
     )
+    parser.add_argument(
+        "--save",
+        action="store_true",
+        help="google-auth: write the refresh token into .env without printing it",
+    )
     args = parser.parse_args()
     if args.command == "google-auth":
         from agentos.integrations.google_auth_cli import authorize
 
         load_dotenv(args.root.resolve() / ".env", override=False)
-        raise SystemExit(authorize(args.allow_send, args.allow_archive))
+        env_file = args.root.resolve() / ".env"
+        raise SystemExit(
+            authorize(args.allow_send, args.allow_archive, save_env=env_file if args.save else None)
+        )
     desktop_session = os.environ.get("AGENTOS_DESKTOP_SESSION", "")
     if args.desktop and (
         args.command != "serve" or re.fullmatch(r"[0-9a-f]{32}", desktop_session) is None

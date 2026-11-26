@@ -11,6 +11,7 @@ import http.server
 import secrets
 import threading
 import webbrowser
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
@@ -34,7 +35,24 @@ def scopes(allow_send: bool, allow_archive: bool) -> list[str]:
     return chosen
 
 
-def authorize(allow_send: bool = False, allow_archive: bool = False, timeout: float = 300) -> int:
+def save_to_env(path: Path, values: dict[str, str]) -> None:
+    """Replace or append KEY=value lines in your .env; every other line is preserved."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    remaining = dict(values)
+    for index, line in enumerate(lines):
+        key = line.split("=", 1)[0].strip()
+        if key in remaining:
+            lines[index] = f"{key}={remaining.pop(key)}"
+    lines += [f"{key}={value}" for key, value in remaining.items()]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def authorize(
+    allow_send: bool = False,
+    allow_archive: bool = False,
+    timeout: float = 300,
+    save_env: Path | None = None,
+) -> int:
     client_id, client_secret = secret("GOOGLE_CLIENT_ID"), secret("GOOGLE_CLIENT_SECRET")
     if not client_id or not client_secret:
         print("Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env first (see docs/mail.md).")
@@ -111,6 +129,18 @@ def authorize(allow_send: bool = False, allow_archive: bool = False, timeout: fl
     if not token:
         print(f"Token exchange failed (HTTP {response.status_code}). Try again.")
         return 1
+    if save_env is not None:
+        save_to_env(
+            save_env,
+            {
+                "GOOGLE_REFRESH_TOKEN": token,
+                "AGENTOS_GMAIL_MODE": "live",
+                "AGENTOS_GOOGLE_CALENDAR_MODE": "live",
+            },
+        )
+        print(f"\nSaved GOOGLE_REFRESH_TOKEN (value not shown) and live modes to {save_env.name}.")
+        print("Restart AgentOS to use your Gmail. In Testing mode the token lasts 7 days.")
+        return 0
     print("\nAdd this line to your .env (keep it private; it is not saved anywhere else):\n")
     print(f"GOOGLE_REFRESH_TOKEN={token}\n")
     print("Then set AGENTOS_GMAIL_MODE=live and AGENTOS_GOOGLE_CALENDAR_MODE=live, and restart.")

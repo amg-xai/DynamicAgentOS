@@ -1,0 +1,25 @@
+{
+  "provider": "travel",
+  "label": "Offline sample fares and stays. Not real prices or availability; nothing is booked.",
+  "operations": {
+    "flights": [
+      {"response": {"options": [
+        {"kind": "flight", "name": "Sample Air DEL-JAI", "unit_price": 3200, "detail": "Non-stop, about 1 h (sample)", "url": ""},
+        {"kind": "flight", "name": "Sample Jet DEL-JAI", "unit_price": 4100, "detail": "Non-stop, about 1 h (sample)", "url": ""}
+      ]}}
+    ],
+    "hotels": [
+      {"response": {"options": [
+        {"kind": "hotel", "name": "Sample Heritage Haveli", "unit_price": 2200, "detail": "Old city, 4.3/5 (sample)", "url": ""},
+        {"kind": "hotel", "name": "Sample Budget Inn", "unit_price": 1200, "detail": "Near station, 3.9/5 (sample)", "url": ""},
+        {"kind": "hotel", "name": "Sample Palace Resort", "unit_price": 7500, "detail": "Luxury, 4.8/5 (sample)", "url": ""}
+      ]}}
+    ],
+    "ground": [
+      {"response": {"options": [
+        {"kind": "train", "name": "Train (estimate)", "unit_price": 650, "detail": "Sleeper/chair-car class estimate; check IRCTC for actual fares", "url": "https://www.irctc.co.in/"},
+        {"kind": "bus", "name": "Bus (estimate)", "unit_price": 550, "detail": "AC sleeper estimate; check redBus or state transport", "url": "https://www.redbus.in/"}
+      ]}}
+    ]
+  }
+}

@@ -29,11 +29,9 @@
       "compare",
       "deal",
       "deals",
-      "budget",
       "headphones",
       "laptop",
-      "phone",
-      "under"
+      "phone"
     ],
     "examples": [
       "Find the best noise cancelling headphones under 10k with ANC.",

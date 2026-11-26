@@ -42,11 +42,13 @@ from agentos.adapters.scheduler import SchedulerExecutor
 from agentos.adapters.shopping import PriceHistoryTool, ShoppingExecutor
 from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
+from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router, client_actor
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.api.shopping import ShoppingLauncher, shopping_router
+from agentos.api.trip import trip_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
 from agentos.domain.autonomy import IntegrationMode
@@ -124,6 +126,7 @@ from agentos.services.student_planning import (
     validate_student_plan,
 )
 from agentos.services.tools import ToolRegistry
+from agentos.services.trip_planning import trip_kind
 
 
 def create_app(
@@ -239,6 +242,13 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, scheduler_executor)
+        trip_executor = TripExecutor(tools, role)
+        for candidate in catalog.agents():
+            try:
+                trip_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, trip_executor)
         shopping_executor = ShoppingExecutor(tools, role)
         for candidate in catalog.agents():
             try:
@@ -1223,6 +1233,9 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(
+        trip_router(role=role, missions=missions, registry=catalog, executors=bindings)
+    )
     app.include_router(
         shopping_router(
             role=role,

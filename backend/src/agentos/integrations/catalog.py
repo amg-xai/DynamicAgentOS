@@ -6,6 +6,7 @@ Rules checked by `validate_catalog` (and by tests):
 - Every output carries provenance (mode, source, degraded, notice).
 """
 
+import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -13,12 +14,24 @@ from typing import Any
 from agentos.domain.agents import ExecutionContext, Permission
 from agentos.domain.autonomy import AutonomyTier, IntegrationCallEvent, IntegrationMode
 from agentos.domain.tools import ToolDefinition
-from agentos.integrations.base import IntegrationGateway, LiveProvider, ProviderHealth
+from agentos.integrations.base import (
+    IntegrationFailure,
+    IntegrationGateway,
+    LiveProvider,
+    ProviderHealth,
+    fixture_response,
+)
 from agentos.integrations.google import GmailProvider, GoogleAuth, GoogleCalendarProvider
 from agentos.integrations.http import IntegrationHttpClient
 from agentos.integrations.notify import NotifyWebhookProvider
 from agentos.integrations.products import ProductSearchProvider
 from agentos.integrations.tavily import TavilyProvider
+from agentos.integrations.travel import (
+    RATE_LIMITS,
+    AmadeusProvider,
+    PlacesProvider,
+    RoutingProvider,
+)
 from agentos.services.tools import Notifier, ToolRegistry
 
 PROVENANCE_SCHEMA: dict[str, Any] = {
@@ -332,7 +345,109 @@ PRICE_HISTORY = ToolDefinition(
     },
 )
 
+_POINT = {
+    "type": "object",
+    "properties": {
+        "lat": {"type": "number", "minimum": -90, "maximum": 90},
+        "lon": {"type": "number", "minimum": -180, "maximum": 180},
+    },
+    "required": ["lat", "lon"],
+    "additionalProperties": False,
+}
+
+PLACES_SEARCH = ToolDefinition(
+    id="places_search",
+    description="Geocode a destination and list attractions (OpenStreetMap). Untrusted data.",
+    permissions=(Permission.READ,),
+    tier=AutonomyTier.AUTO,
+    input_schema={
+        "type": "object",
+        "properties": {
+            "destination": {"type": "string", "minLength": 1, "maxLength": 200},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 40},
+        },
+        "required": ["destination", "limit"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "center": {"type": "object"},
+            "attractions": {"type": "array", "maxItems": 80},
+            "provenance": PROVENANCE_SCHEMA,
+        },
+        "required": ["center", "attractions", "provenance"],
+        "additionalProperties": False,
+    },
+)
+
+ROUTE_MATRIX = ToolDefinition(
+    id="route_matrix",
+    description="Travel-time matrix between points (OSRM), or a labelled straight-line estimate.",
+    permissions=(Permission.READ,),
+    tier=AutonomyTier.AUTO,
+    input_schema={
+        "type": "object",
+        "properties": {"points": {"type": "array", "minItems": 1, "maxItems": 25, "items": _POINT}},
+        "required": ["points"],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "durations": {"type": "array"},
+            "distances": {"type": "array"},
+            "source": {"enum": ["osrm", "estimate"]},
+        },
+        "required": ["durations", "distances", "source"],
+        "additionalProperties": False,
+    },
+)
+
+TRAVEL_SEARCH = ToolDefinition(
+    id="travel_search",
+    description="Search flights and hotels (Amadeus test) or ground estimates. Never books.",
+    permissions=(Permission.READ,),
+    tier=AutonomyTier.AUTO,
+    input_schema={
+        "type": "object",
+        "properties": {
+            "kind": {"enum": ["flights", "hotels", "ground"]},
+            "origin_iata": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"},
+            "destination_iata": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"},
+            "date": {"type": "string", "maxLength": 10},
+            "checkout": {"type": "string", "maxLength": 10},
+            "nights": {"type": "integer", "minimum": 0, "maximum": 14},
+            "adults": {"type": "integer", "minimum": 1, "maximum": 8},
+            "currency": {"enum": ["INR", "USD", "EUR", "GBP"]},
+        },
+        "required": [
+            "kind",
+            "origin_iata",
+            "destination_iata",
+            "date",
+            "checkout",
+            "nights",
+            "adults",
+            "currency",
+        ],
+        "additionalProperties": False,
+    },
+    output_schema={
+        "type": "object",
+        "properties": {
+            "options": {"type": "array", "maxItems": 10},
+            "provenance": PROVENANCE_SCHEMA,
+        },
+        "required": ["options", "provenance"],
+        "additionalProperties": False,
+    },
+)
+
 INTEGRATION_TOOLS: tuple[ToolDefinition, ...] = (
+    PLACES_SEARCH,
+    ROUTE_MATRIX,
+    TRAVEL_SEARCH,
     PRODUCT_SEARCH,
     PRICE_HISTORY,
     WEB_RESEARCH,
@@ -353,6 +468,9 @@ TOOL_PROVIDERS: dict[str, str] = {
     "gmail_archive": "gmail",
     "calendar_create_event": "google_calendar",
     "product_search": "product_search",
+    "places_search": "places",
+    "route_matrix": "routing",
+    "travel_search": "travel",
 }
 
 
@@ -385,6 +503,71 @@ class GatewayTool:
         return result.labelled()
 
 
+def haversine_matrix(points: list[dict[str, float]]) -> dict[str, Any]:
+    """Straight-line distance x 1.4 road factor at 25 km/h city speed. Clearly an estimate."""
+    distances, durations = [], []
+    for a in points:
+        row_d, row_t = [], []
+        for b in points:
+            dlat, dlon = math.radians(b["lat"] - a["lat"]), math.radians(b["lon"] - a["lon"])
+            h = (
+                math.sin(dlat / 2) ** 2
+                + math.cos(math.radians(a["lat"]))
+                * math.cos(math.radians(b["lat"]))
+                * math.sin(dlon / 2) ** 2
+            )
+            metres = 2 * 6_371_000 * math.asin(math.sqrt(h)) * 1.4
+            row_d.append(round(metres, 1))
+            row_t.append(round(metres / (25_000 / 3600), 1))
+        distances.append(row_d)
+        durations.append(row_t)
+    return {"durations": durations, "distances": distances, "source": "estimate"}
+
+
+@dataclass
+class RouteMatrixTool:
+    gateway: IntegrationGateway
+
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> dict[str, Any]:
+        points = inputs["points"]
+        if len(points) > 1 and self.gateway.mode != IntegrationMode.OFFLINE:
+            try:
+                result = await self.gateway.call(
+                    "table", {"points": points}, mission_id=context.mission_id
+                )
+                if result.source in ("live", "cache"):
+                    return {
+                        "durations": result.data["durations"],
+                        "distances": result.data["distances"],
+                        "source": "osrm",
+                    }
+            except IntegrationFailure:
+                pass
+        return haversine_matrix(points)
+
+
+@dataclass
+class TravelTool:
+    gateway: IntegrationGateway
+
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> dict[str, Any]:
+        kind = inputs["kind"]
+        if kind == "ground":
+            # No free rail/bus API: always a labelled estimate with where to book.
+            return {
+                "options": fixture_response("travel", "ground", {})["options"],
+                "provenance": {
+                    "mode": self.gateway.mode.value,
+                    "source": "fixture",
+                    "degraded": False,
+                    "notice": "estimate: no free rail/bus fare API; check the linked sites",
+                },
+            }
+        params = {k: v for k, v in inputs.items() if k != "kind"}
+        result = await self.gateway.call(kind, params, mission_id=context.mission_id)
+        return result.labelled()
+
+
 @dataclass
 class InboxTool:
     inbox: Notifier
@@ -404,7 +587,7 @@ class Integrations:
         http: IntegrationHttpClient | None = None,
         mode: IntegrationMode | None = None,
     ) -> None:
-        self.http = http or IntegrationHttpClient()
+        self.http = http or IntegrationHttpClient(min_interval_seconds=dict(RATE_LIMITS))
         google = GoogleAuth(self.http)
         # (provider, idempotent read operations whose results may be cached and replayed)
         providers: list[tuple[LiveProvider, frozenset[str]]] = [
@@ -413,6 +596,9 @@ class Integrations:
             (GmailProvider(self.http, google), frozenset({"list"})),
             (GoogleCalendarProvider(self.http, google), frozenset()),
             (ProductSearchProvider(self.http), frozenset({"search"})),
+            (PlacesProvider(self.http), frozenset({"search"})),
+            (RoutingProvider(self.http), frozenset({"table"})),
+            (AmadeusProvider(self.http), frozenset({"flights", "hotels"})),
         ]
         self.gateways = {
             provider.id: IntegrationGateway(provider, record, mode=mode, cacheable=reads)
@@ -439,4 +625,7 @@ class Integrations:
             GatewayTool(self.gateways["google_calendar"], "create_event"),
         )
         tools.register(PRODUCT_SEARCH, GatewayTool(self.gateways["product_search"], "search"))
+        tools.register(PLACES_SEARCH, GatewayTool(self.gateways["places"], "search"))
+        tools.register(ROUTE_MATRIX, RouteMatrixTool(self.gateways["routing"]))
+        tools.register(TRAVEL_SEARCH, TravelTool(self.gateways["travel"]))
         # price_history reads local mission data; the app registers its executor.

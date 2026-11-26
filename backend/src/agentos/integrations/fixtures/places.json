@@ -1,0 +1,36 @@
+{
+  "provider": "places",
+  "label": "Approximate offline sample. Coordinates are real; hours and fees are indicative only, verify locally.",
+  "operations": {
+    "search": [
+      {
+        "match": {"destination": "jaipur"},
+        "response": {
+          "center": {"name": "Jaipur, Rajasthan, India (sample)", "lat": 26.9124, "lon": 75.7873},
+          "attractions": [
+            {"id": "amber-fort", "name": "Amber Fort", "lat": 26.9855, "lon": 75.8513, "category": "fort", "opening_hours": "Mo-Su 08:00-17:30", "entry_fee": 200, "visit_minutes": 150, "popularity": 95},
+            {"id": "city-palace", "name": "City Palace", "lat": 26.9258, "lon": 75.8237, "category": "palace", "opening_hours": "Mo-Su 09:30-17:00", "entry_fee": 300, "visit_minutes": 120, "popularity": 90},
+            {"id": "hawa-mahal", "name": "Hawa Mahal", "lat": 26.9239, "lon": 75.8267, "category": "monument", "opening_hours": "Mo-Su 09:00-16:30", "entry_fee": 50, "visit_minutes": 60, "popularity": 92},
+            {"id": "jantar-mantar", "name": "Jantar Mantar", "lat": 26.9248, "lon": 75.8246, "category": "museum", "opening_hours": "Mo-Su 09:00-16:30", "entry_fee": 50, "visit_minutes": 60, "popularity": 80},
+            {"id": "nahargarh-fort", "name": "Nahargarh Fort", "lat": 26.9373, "lon": 75.8155, "category": "fort", "opening_hours": "Mo-Su 10:00-17:30", "entry_fee": 200, "visit_minutes": 120, "popularity": 78},
+            {"id": "jal-mahal", "name": "Jal Mahal (viewpoint)", "lat": 26.9535, "lon": 75.8462, "category": "viewpoint", "opening_hours": "24/7", "entry_fee": 0, "visit_minutes": 30, "popularity": 70},
+            {"id": "albert-hall-museum", "name": "Albert Hall Museum", "lat": 26.9116, "lon": 75.8195, "category": "museum", "opening_hours": "Mo-Su 09:00-17:00", "entry_fee": 40, "visit_minutes": 90, "popularity": 75},
+            {"id": "birla-mandir", "name": "Birla Mandir", "lat": 26.8921, "lon": 75.8155, "category": "temple", "opening_hours": "Mo-Su 08:00-12:00,15:00-20:00", "entry_fee": 0, "visit_minutes": 45, "popularity": 60},
+            {"id": "galtaji", "name": "Galtaji Temple", "lat": 26.9172, "lon": 75.8566, "category": "temple", "opening_hours": "Mo-Su 05:00-21:00", "entry_fee": 0, "visit_minutes": 90, "popularity": 55},
+            {"id": "patrika-gate", "name": "Patrika Gate", "lat": 26.8418, "lon": 75.8016, "category": "monument", "opening_hours": "Mo-Su 07:00-19:00", "entry_fee": 0, "visit_minutes": 45, "popularity": 58},
+            {"id": "johari-bazaar", "name": "Johari Bazaar", "lat": 26.9196, "lon": 75.8270, "category": "market", "opening_hours": "Mo-Sa 10:30-21:00; Su off", "entry_fee": 0, "visit_minutes": 90, "popularity": 65}
+          ]
+        }
+      },
+      {
+        "response": {
+          "center": {"name": "Sample destination (offline)", "lat": 28.6139, "lon": 77.2090},
+          "attractions": [
+            {"id": "sample-museum", "name": "Sample City Museum", "lat": 28.6129, "lon": 77.2295, "category": "museum", "opening_hours": "Tu-Su 10:00-17:00; Mo off", "entry_fee": 100, "visit_minutes": 90, "popularity": 50},
+            {"id": "sample-park", "name": "Sample Central Park", "lat": 28.6315, "lon": 77.2167, "category": "park", "opening_hours": "24/7", "entry_fee": 0, "visit_minutes": 60, "popularity": 40}
+          ]
+        }
+      }
+    ]
+  }
+}

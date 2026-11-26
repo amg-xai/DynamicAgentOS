@@ -1,0 +1,7 @@
+{
+  "provider": "routing",
+  "label": "No offline routing data; the trip planner falls back to a labelled straight-line estimate.",
+  "operations": {
+    "table": []
+  }
+}

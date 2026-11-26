@@ -48,6 +48,7 @@ def _load_builtin_contracts() -> None:
     import agentos.services.mail_planning  # noqa: F401
     import agentos.services.scheduler_planning  # noqa: F401
     import agentos.services.shopping_planning  # noqa: F401
+    import agentos.services.trip_planning  # noqa: F401
 
 
 def contract_for(mission: Mission | MissionCreate) -> RoleContract | None:

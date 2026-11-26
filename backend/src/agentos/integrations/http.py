@@ -70,6 +70,7 @@ class IntegrationHttpClient:
         form: dict[str, str] | None = None,
         headers: dict[str, str] | None = None,
         cacheable: bool = False,
+        timeout_seconds: float | None = None,
     ) -> Any:
         key = ""
         if cacheable and method.upper() == "GET":
@@ -84,7 +85,9 @@ class IntegrationHttpClient:
             await self._respect_rate_limit(host)
             try:
                 async with httpx.AsyncClient(
-                    transport=self._transport, timeout=self._timeout, follow_redirects=False
+                    transport=self._transport,
+                    timeout=timeout_seconds or self._timeout,
+                    follow_redirects=False,
                 ) as client:
                     response = await client.request(
                         method, url, params=params, json=json_body, data=form, headers=merged

@@ -1,0 +1,40 @@
+{
+  "kind": "role",
+  "schema_version": 1,
+  "role": {
+    "id": "trip",
+    "name": "Trip Planner",
+    "description": "Plans trips: attractions with opening hours, a budget split, transport and stay options, a day-wise route-ordered itinerary, a cost table and a booking checklist. It never books or pays.",
+    "agents": [
+      "trip_research",
+      "trip_budget",
+      "trip_transport_stay",
+      "trip_itinerary",
+      "trip_reviewer",
+      "trip_planner"
+    ],
+    "tools": [
+      "places_search",
+      "route_matrix",
+      "travel_search"
+    ],
+    "keywords": [
+      "trip",
+      "travel",
+      "itinerary",
+      "holiday",
+      "vacation",
+      "visit",
+      "tour",
+      "sightseeing",
+      "weekend getaway",
+      "day trip",
+      "hotel",
+      "flight"
+    ],
+    "examples": [
+      "Plan a 4-day Jaipur trip under ₹15,000 from Delhi.",
+      "2-day relaxed trip to Udaipur for two, interested in palaces."
+    ]
+  }
+}

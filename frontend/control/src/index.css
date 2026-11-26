@@ -82,3 +82,40 @@ body {
 .prose-agent pre { background: rgb(0 0 0 / 0.4); padding: 1em; border-radius: 10px; overflow: auto; }
 .prose-agent table { border-collapse: collapse; margin: 1em 0; }
 .prose-agent th, .prose-agent td { border: 1px solid rgb(255 255 255 / 0.12); padding: 0.35em 0.7em; text-align: left; }
+
+/* ---------------------------------------------------------------- deck: 2D view */
+.deck2d { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 70%, #0d1530 0%, #05060a 65%); }
+.deck2d-stars {
+  position: absolute; inset: -50%;
+  background-image:
+    radial-gradient(1px 1px at 20% 30%, #9fb4ff, transparent), radial-gradient(1px 1px at 70% 20%, #9fb4ff, transparent),
+    radial-gradient(1.5px 1.5px at 40% 60%, #c7d2fe, transparent), radial-gradient(1px 1px at 85% 75%, #9fb4ff, transparent),
+    radial-gradient(1px 1px at 10% 85%, #9fb4ff, transparent), radial-gradient(1.5px 1.5px at 55% 15%, #c7d2fe, transparent);
+  background-size: 320px 320px; opacity: 0.7; animation: deck2d-drift 120s linear infinite;
+}
+.deck2d-platform { position: absolute; left: 50%; bottom: 8%; width: min(78%, 720px); aspect-ratio: 3.2; transform: translateX(-50%); }
+.deck2d-ring { position: absolute; inset: 0; margin: auto; border-radius: 50%; border: 1px solid rgb(61 245 255 / 0.35); }
+.deck2d-ring.r2 { inset: 18%; border-color: rgb(61 245 255 / 0.25); }
+.deck2d-ring.r3 { inset: -6%; border-color: rgb(139 92 246 / 0.3); border-style: dashed; animation: orbit 90s linear infinite; }
+.deck2d-core { position: absolute; left: 50%; top: 44%; width: 180px; height: 180px; transform: translate(-50%, -50%); }
+.deck2d-crystal {
+  position: absolute; inset: 34%; border-radius: 28%; transform: rotate(45deg);
+  background: radial-gradient(circle at 35% 30%, #fff, var(--core) 45%, #0b1020 90%);
+  box-shadow: 0 0 40px 6px var(--core), 0 0 120px 30px color-mix(in srgb, var(--core) 35%, transparent);
+  animation: deck2d-breathe 3.6s ease-in-out infinite; transition: background 0.8s, box-shadow 0.8s;
+}
+.deck2d-orbit { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--core); opacity: 0.6; transition: border-color 0.8s; }
+.deck2d-orbit.o1 { animation: deck2d-tilt1 9s linear infinite; }
+.deck2d-orbit.o2 { inset: 10%; animation: deck2d-tilt2 7s linear infinite reverse; }
+.deck2d-orbit.o3 { inset: -12%; opacity: 0.35; animation: deck2d-tilt1 13s linear infinite; }
+.deck2d-thinking .deck2d-orbit { animation-duration: 2.2s; }
+.deck2d-thinking .deck2d-crystal { animation-duration: 1.2s; }
+.deck2d-error .deck2d-crystal { animation: deck2d-flicker 0.9s steps(2) infinite; }
+.deck2d-done .deck2d-crystal { animation: deck2d-flash 1.4s ease-out; }
+.deck2d-note { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); font: 11px var(--font-mono); color: #94a3b8; letter-spacing: 0.08em; text-transform: uppercase; }
+@keyframes deck2d-drift { to { transform: translate(160px, 80px); } }
+@keyframes deck2d-breathe { 50% { transform: rotate(45deg) scale(1.08); } }
+@keyframes deck2d-tilt1 { from { transform: rotateX(70deg) rotateZ(0deg); } to { transform: rotateX(70deg) rotateZ(360deg); } }
+@keyframes deck2d-tilt2 { from { transform: rotateY(65deg) rotateZ(0deg); } to { transform: rotateY(65deg) rotateZ(360deg); } }
+@keyframes deck2d-flicker { 50% { opacity: 0.35; } }
+@keyframes deck2d-flash { 0% { filter: brightness(3); transform: rotate(45deg) scale(1.25); } }

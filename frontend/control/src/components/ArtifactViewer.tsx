@@ -1,5 +1,5 @@
 // Renders mission evidence: .md as Markdown, .csv as a table, .json pretty, .ics as sessions.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, type Artifact } from "@/api";
@@ -55,7 +55,18 @@ function Body({ artifact, text }: { artifact: Artifact; text: string }) {
   if (name.endsWith(".md")) {
     return (
       <div className="prose-agent max-h-[32rem] overflow-auto text-sm">
-        <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          skipHtml
+          components={{
+            // Evidence is untrusted data: links open outside the app, without a referrer.
+            a: ({ href, children }) => (
+              <a href={href} target="_blank" rel="noopener noreferrer nofollow">
+                {children}
+              </a>
+            ),
+          }}
+        >
           {text}
         </ReactMarkdown>
       </div>
@@ -85,29 +96,32 @@ function Body({ artifact, text }: { artifact: Artifact; text: string }) {
       </div>
     );
   }
-  if (name.endsWith(".ics")) {
-    const events = icsEvents(text);
-    const href = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
-    return (
-      <div>
-        <a href={href} download={artifact.name} className="mb-3 inline-block rounded-lg bg-cyan px-3 py-1.5 text-xs font-semibold text-void">
-          Download {artifact.name}
-        </a>
-        <ul className="max-h-[28rem] space-y-1 overflow-auto text-sm">
-          {events.map((e, i) => (
-            <li key={i} className="flex gap-3 rounded-lg bg-white/[0.03] px-3 py-1.5">
-              <Mono className="w-40 shrink-0">
-                {e.start}–{e.end}
-              </Mono>
-              <span className="text-slate-200">{e.summary}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-2 text-xs text-slate-500">{events.length} events</div>
-      </div>
-    );
-  }
+  if (name.endsWith(".ics")) return <Calendar name={artifact.name} text={text} />;
   return <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-xl bg-black/40 p-4 font-mono text-xs text-slate-300">{text}</pre>;
+}
+
+function Calendar({ name, text }: { name: string; text: string }) {
+  const events = useMemo(() => icsEvents(text), [text]);
+  const href = useMemo(() => URL.createObjectURL(new Blob([text], { type: "text/calendar" })), [text]);
+  useEffect(() => () => URL.revokeObjectURL(href), [href]);
+  return (
+    <div>
+      <a href={href} download={name} className="mb-3 inline-block rounded-lg bg-cyan px-3 py-1.5 text-xs font-semibold text-void">
+        Download {name}
+      </a>
+      <ul className="max-h-[28rem] space-y-1 overflow-auto text-sm">
+        {events.map((e, i) => (
+          <li key={i} className="flex gap-3 rounded-lg bg-white/[0.03] px-3 py-1.5">
+            <Mono className="w-40 shrink-0">
+              {e.start}–{e.end}
+            </Mono>
+            <span className="text-slate-200">{e.summary}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 text-xs text-slate-500">{events.length} events</div>
+    </div>
+  );
 }
 
 export default function ArtifactViewer({ artifacts }: { artifacts: Artifact[] }) {

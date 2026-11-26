@@ -17,8 +17,9 @@ export interface Deck {
 
 const DeckContext = createContext<Deck | null>(null);
 
+/** One failing endpoint must not blank the whole deck: keep what loaded, report the rest. */
 async function loadDeck() {
-  const [roles, status, health, missions, actions, standing, notifications] = await Promise.all([
+  const results = await Promise.allSettled([
     api.roles(),
     api.status(),
     api.health(),
@@ -26,8 +27,21 @@ async function loadDeck() {
     api.actions("PENDING"),
     api.standing(),
     api.notifications(),
-  ]);
-  return { roles, status, health, missions, pendingActions: actions.length, standingCount: standing.items.length, notifications };
+  ] as const);
+  const value = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : undefined);
+  const [roles, status, health, missions, actions, standing, notifications] = results;
+  const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+  if (failed.length === results.length) throw failed[0].reason;
+  return {
+    roles: value(roles) ?? [],
+    status: value(status),
+    health: value(health) ?? [],
+    missions: value(missions) ?? [],
+    pendingActions: value(actions)?.length ?? 0,
+    standingCount: value(standing)?.items.length ?? 0,
+    notifications: value(notifications) ?? [],
+    partialError: failed.length ? String(failed[0].reason?.message ?? failed[0].reason) : null,
+  };
 }
 
 export function DeckProvider({ children }: { children: ReactNode }) {
@@ -40,7 +54,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     pendingActions: data?.pendingActions ?? 0,
     standingCount: data?.standingCount ?? 0,
     notifications: data?.notifications ?? [],
-    error,
+    error: error ?? data?.partialError ?? null,
     refresh: () => void reload(),
   };
   return <DeckContext.Provider value={value}>{children}</DeckContext.Provider>;

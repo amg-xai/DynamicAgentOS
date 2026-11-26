@@ -221,7 +221,17 @@ export const api = {
   route: (goal: string) => post<RouteDecision>("/route", { goal }),
   missions: (params = "") => get<Mission[]>(`/missions?limit=100${params}`),
   mission: (id: string) => get<Mission>(`/missions/${id}`),
-  events: (id: string) => get<MissionEvent[]>(`/missions/${id}/events?limit=200`),
+  /** All events, oldest first. The API pages ascending by sequence, so follow `after`. */
+  events: async (id: string) => {
+    const all: MissionEvent[] = [];
+    for (let page = 0; page < 20; page++) {
+      const after = all.length ? all[all.length - 1].sequence : 0;
+      const batch = await get<MissionEvent[]>(`/missions/${id}/events?after=${after}&limit=1000`);
+      all.push(...batch);
+      if (batch.length < 1000) break;
+    }
+    return all;
+  },
   artifacts: (id: string) => get<Artifact[]>(`/missions/${id}/artifacts`),
   artifactText: async (id: string) => {
     const response = await fetch(`/artifacts/${id}/content`);

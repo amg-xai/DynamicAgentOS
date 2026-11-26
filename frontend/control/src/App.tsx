@@ -139,7 +139,11 @@ function TopBar() {
         <span className="hidden font-mono text-[11px] text-slate-500 md:inline">{tone.label}</span>
       </button>
       <div className="flex items-center gap-3">
-        {deck.error && <span className="font-mono text-xs text-bad">API unreachable</span>}
+        {deck.error && (
+          <span className="max-w-xs truncate font-mono text-xs text-bad" title={deck.error}>
+            {deck.status ? "Some data failed to load" : "API unreachable"}
+          </span>
+        )}
         <button type="button" onClick={() => go("memory")} className="relative rounded-lg px-2 py-1 text-xs text-slate-300 hover:bg-white/5" title="Notifications">
           Inbox
           {unread > 0 && <span className="ml-1.5 rounded-full bg-amber px-1.5 font-mono text-[10px] font-bold text-void">{unread}</span>}

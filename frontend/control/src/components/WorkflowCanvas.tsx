@@ -203,6 +203,20 @@ export default function WorkflowCanvas({
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const timer = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
+
+  // Wheel zooms the canvas instead of scrolling the page (React's onWheel is passive).
+  useEffect(() => {
+    const el = surface.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setZoom((z) => Math.min(1.8, Math.max(0.35, z * (e.deltaY > 0 ? 0.92 : 1.08))));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const replay = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -252,20 +266,27 @@ export default function WorkflowCanvas({
         }}
       />
       <div
+        ref={surface}
         className="absolute inset-0 cursor-grab active:cursor-grabbing"
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest("button")) return;
           drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+          dragged.current = false;
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
-          if (drag.current) setPan({ x: drag.current.px + e.clientX - drag.current.x, y: drag.current.py + e.clientY - drag.current.y });
+          if (!drag.current) return;
+          const dx = e.clientX - drag.current.x;
+          const dy = e.clientY - drag.current.y;
+          if (Math.abs(dx) + Math.abs(dy) > 4) dragged.current = true;
+          setPan({ x: drag.current.px + dx, y: drag.current.py + dy });
         }}
         onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
         onClick={(e) => {
-          if (!(e.target as HTMLElement).closest("button")) onSelect(null);
+          // A drag ends with a click; only a real click on empty canvas clears the selection.
+          if (!dragged.current && !(e.target as HTMLElement).closest("button")) onSelect(null);
         }}
-        onWheel={(e) => setZoom((z) => Math.min(1.8, Math.max(0.35, z * (e.deltaY > 0 ? 0.92 : 1.08))))}
       >
         <div className="absolute left-0 top-0 origin-top-left" style={{ width, height, transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
           <svg width={width} height={height} className="absolute inset-0 overflow-visible">

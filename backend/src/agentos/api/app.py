@@ -37,10 +37,12 @@ from agentos.adapters.planning import (
     StructuredStudentPlanner,
 )
 from agentos.adapters.provider import ModelSettings, ProviderFailure, ResponsesExecutor
+from agentos.adapters.scheduler import SchedulerExecutor
 from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router
+from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
 from agentos.domain.autonomy import IntegrationMode
@@ -105,6 +107,7 @@ from agentos.services.planning import (
 )
 from agentos.services.registry import AgentRegistry
 from agentos.services.revisions import PatchRevisionService
+from agentos.services.scheduler_planning import scheduler_agents, scheduler_kind
 from agentos.services.standing import StandingMissionService
 from agentos.services.student import has_study_plan, student_mission
 from agentos.services.student_planning import (
@@ -220,6 +223,15 @@ def create_app(
     standing_missions = StandingMissionService(
         autonomy_store, budgets, known_roles=lambda: {item.id for item in catalog.roles()}
     )
+    if executors is None:
+        # Deterministic Study Scheduler: no model or keys, so bound in every mode.
+        scheduler_executor = SchedulerExecutor()
+        for candidate in catalog.agents():
+            try:
+                scheduler_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, scheduler_executor)
     if executors is None and workspace is not None and generator is not None:
         register_local_tools(
             tools, LocalWorkspaceTools(workspace, memory, repository.path.parent / "scratch")
@@ -481,6 +493,22 @@ def create_app(
             )
 
     orchestrator = Orchestrator(catalog, repository, bindings, storage)
+    try:
+        scheduler_agents(catalog)
+    except StateConflict:
+        pass  # Study Scheduler agents are not installed or not bound
+    else:
+        standing_missions.register_launcher(
+            "student",
+            SchedulerLauncher(
+                missions=missions,
+                repository=repository,
+                orchestrator=orchestrator,
+                memory=memory,
+                registry=catalog,
+                executors=bindings,
+            ),
+        )
     approvals = ApprovalService(repository, storage)
     revisions = PatchRevisionService(
         catalog, repository, bindings, storage, demo=demo_root is not None
@@ -1136,6 +1164,16 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(
+        scheduler_router(
+            role=role,
+            missions=missions,
+            registry=catalog,
+            executors=bindings,
+            repository=repository,
+            memory=memory,
+        )
+    )
     app.include_router(
         autonomy_router(
             role=role,

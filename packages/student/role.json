@@ -4,7 +4,7 @@
   "role": {
     "id": "student",
     "name": "Student",
-    "description": "Supplied study material to notes and a reviewed quiz with answer key.",
+    "description": "Supplied study material to notes and a reviewed quiz with answer key, plus a verified exam study timetable.",
     "agents": [
       "student_notes",
       "student_quiz",
@@ -15,7 +15,12 @@
       "student_source_notes",
       "student_source_quiz",
       "student_summary",
-      "student_source_planner"
+      "student_source_planner",
+      "study_material",
+      "study_priority",
+      "study_timetable",
+      "study_progress",
+      "study_scheduler_planner"
     ],
     "tools": [],
     "keywords": [
@@ -30,10 +35,18 @@
       "flashcards",
       "lecture",
       "homework",
-      "learn"
+      "learn",
+      "timetable",
+      "schedule",
+      "study plan",
+      "study schedule",
+      "exam date",
+      "exams",
+      "revision plan"
     ],
     "examples": [
-      "Turn my chapter notes into a summary, notes and a 5-question quiz."
+      "Turn my chapter notes into a summary, notes and a 5-question quiz.",
+      "Plan my study timetable: Maths exam on 16 Dec, Physics on 12 Dec, 2 hours on weekdays."
     ]
   }
 }

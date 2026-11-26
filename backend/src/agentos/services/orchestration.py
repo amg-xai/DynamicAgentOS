@@ -85,7 +85,12 @@ class Orchestrator:
         from agentos.services.student_sources import require_source_plan
 
         require_source_plan(mission, self.registry)
-        if mission.planning is not None:
+        from agentos.services.contracts import contract_for
+
+        role_contract = contract_for(mission)
+        if role_contract is not None:
+            role_contract.validate(mission, self.registry, self.executors)
+        elif mission.planning is not None:
             if mission.role_id == "creator":
                 from agentos.services.creator_planning import validate_creator_plan
 
@@ -231,7 +236,12 @@ class Orchestrator:
                 or {draft.name: draft.content for draft in result.artifacts} != expected_issue
             ):
                 raise StateConflict("Issue must own exact structured and text evidence")
-        if mission.role_id == "student" and mission.planning is not None:
+        from agentos.services.contracts import contract_for
+
+        role_contract = contract_for(mission)
+        if role_contract is not None:
+            role_contract.check_result(mission, task, result, self.registry)
+        elif mission.role_id == "student" and mission.planning is not None:
             from agentos.services.student import student_review_evidence
             from agentos.services.student_planning import student_kind, validate_student_output
             from agentos.services.student_sources import (

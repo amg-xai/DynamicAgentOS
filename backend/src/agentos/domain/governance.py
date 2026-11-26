@@ -35,7 +35,14 @@ def payload_digest(payload: dict[str, Any]) -> str:
 def mission_plan_digest(mission: Mission) -> str:
     payload: dict[str, Any] = {
         "goal": mission.goal,
-        "planning": mission.planning.model_dump(mode="json") if mission.planning else None,
+        # Legacy plans omit the new `contract` field so their digests stay byte-identical.
+        "planning": (
+            mission.planning.model_dump(
+                mode="json", exclude={"contract"} if mission.planning.contract is None else None
+            )
+            if mission.planning
+            else None
+        ),
         "tasks": [
             t.model_dump(mode="json", include=set(TaskSpec.model_fields)) for t in mission.tasks
         ],
@@ -43,6 +50,7 @@ def mission_plan_digest(mission: Mission) -> str:
     if mission.planning and (
         mission.planning.contract_version == 3
         or (mission.role_id == "student" and mission.planning.contract_version == 2)
+        or mission.planning.contract is not None
     ):
         payload.update(role_id=mission.role_id, workspace_id=mission.workspace_id)
     return payload_digest(payload)
@@ -56,6 +64,7 @@ def review_payload(task: Task, mission: Mission | None = None) -> dict[str, Any]
         and (
             (mission.role_id == "developer" and mission.planning.contract_version == 3)
             or (mission.role_id == "student" and mission.planning.contract_version == 2)
+            or mission.planning.contract is not None
         )
     ):
         payload["plan_digest"] = mission_plan_digest(mission)

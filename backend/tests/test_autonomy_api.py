@@ -131,9 +131,7 @@ def test_signed_webhook_triggers_standing_mission(
     demo_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     api = client(demo_root)
-    api.app.state.standing_missions.register_launcher(  # type: ignore[attr-defined]
-        "student", InstantLauncher()
-    )
+    # The app registers the Study Scheduler launcher for Student itself.
     created = api.post(
         "/standing-missions",
         json={

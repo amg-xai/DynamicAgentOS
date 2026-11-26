@@ -56,9 +56,19 @@ fixed scenarios and scripted generation; it cannot answer arbitrary requests.
 | **Scoped execution**      | Permission-checked filesystem, Git and configured test tools use the shared orchestrator. Developer changes stay in scratch copies.     |
 | **Inspectable artifacts** | Planning evidence, source provenance, text/JSON reports, diffs and PNG outputs are stored with integrity checks.                        |
 | **Human review**          | Exact staged evidence is bound to approval records. Role checks and audit events protect execution and decisions.                       |
+| **Autonomy tiers**        | Tools are `auto`, `auto_notify` or `approval`. External actions are staged with a digest and run once only after explicit approval.    |
+| **Standing missions**     | Interval, daily or signed-webhook triggers run normal missions with budgets and kill switches (in-process scheduler).                  |
+| **Integrations**          | Provider layer with `offline` (default, fixtures), `free` and `live` modes; failures degrade to labelled cached/fixture data.           |
+| **Study Scheduler**       | Deterministic OR-Tools CP-SAT exam timetable with independent verification, `.ics` export and progress re-planning; no model needed.   |
 
 Mission Control exposes role/agent discovery, mission creation, task dependencies,
 recorded activity, filtered history, artifact downloads, memory and result review.
+
+> [!IMPORTANT]
+> Status of the autonomy extension: the integration layer, tiers, staged actions,
+> standing missions and the Study Scheduler are tested offline. No live third-party
+> provider call (Tavily, Telegram, webhooks) has been validated, and real-model
+> quality remains unvalidated. Mission Control UI for these features is not built yet.
 
 <img src="docs/images/divider.svg" alt="" width="100%">
 

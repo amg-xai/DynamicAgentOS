@@ -278,6 +278,13 @@ come from `POST /hooks/standing/{id}` signed with HMAC-SHA256 over
 call AgentOS without AgentOS depending on n8n. Event data is passed to the launcher
 only as `untrusted_data`, never as a new goal. Roles opt in by registering a launcher.
 
+**Role contracts** (`services/contracts.py`) are the extension point for new
+planned workflows. A plan whose `PlanningEvidence.contract` is set is validated, checked
+at task completion and re-checked at approval by that contract instead of the
+per-role branches; legacy plans (contract unset) keep their code paths and their plan
+digests stay byte-identical. Contract missions always bind the plan digest into the
+approval payload. The Study Scheduler (`study_schedule_v1`) is the first contract.
+
 **Routing** (`services/routing.py`) maps a free-text goal to a role using `keywords`
 declared in role manifests. No match or a tie is rejected with the supported roles.
 **Preferences** per role live in the workspace (memory) database v4 and can be listed

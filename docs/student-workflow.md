@@ -241,3 +241,39 @@ completed upstream work, artifacts and prior decisions persist across restart.
 No storage migration, workflow engine, web/file/memory enrichment, scoring,
 scheduling or publication is added. Research/summarizer capabilities and genuine
 live acceptance remain unfinished original-roadmap work.
+
+## Study Scheduler (contract `study_schedule_v1`)
+
+The Study Scheduler extends the Student role with four registered capabilities and a
+tool-free planner registration. It is deterministic code: no model call, no tools and
+no network, so it works identically with zero keys, including offline demo mode.
+
+| Task | Capability | What it does |
+| --- | --- | --- |
+| `progress` (re-plan only) | `study_progress` | Applies reported hours done and confidence (1-5). |
+| `material` | `study_material` | Bulleted, numbered or heading lines of supplied material become at most 40 topics per subject; other text is ignored. Estimates hours from topics and difficulty unless `target_hours` is given. |
+| `priority` | `study_priority` | Scores urgency (40%), difficulty (35%) and weight (25%); low confidence adds 25% + 1 h. |
+| `timetable` | `study_timetable` | OR-Tools CP-SAT timetable, independently verified; human review. |
+
+Solver model: each day is cut into `session_minutes` slots separated by
+`break_minutes` within that weekday's hours, starting at `day_start`. One session per
+slot (no overlaps), no study on or after a subject's exam day, at most
+`max_sessions_per_subject_per_day`, never more study than required. Shortfall is
+penalised by priority; spaced revision targets 1, 2-3 and 4-7 days before each exam.
+One worker and a fixed seed make plans reproducible; solving is capped at 10 s.
+
+The verifier recomputes overlaps and breaks, daily hours, session length, exam
+dates, coverage consistency and full coverage from the sessions. A plan that cannot
+fit is still produced, marked infeasible with warnings, so you can adjust hours or
+dates. Review owns `timetable.md`, `timetable.ics`, `verification.json` and
+`schedule-request.json`; approval re-derives all four. Validation recompiles the plan
+from the mission's own inputs, so any edited task, binding, input or objective is
+rejected before running.
+
+API: `POST /workflows/scheduler`, `POST /workflows/scheduler/replan` (with
+`progress`), `POST /workflows/scheduler/replan-latest` (latest approved timetable from
+today, with the `study_progress` Student preference). A Student standing mission
+re-plans the latest approved timetable; webhook event data is ignored as untrusted.
+Calendar sync is not automatic: import the `.ics` yourself. Direct Google Calendar
+sync arrives with the Email & Task Manager integration and is approval-gated.
+

@@ -108,6 +108,20 @@ class ApprovalService:
             if artifact.mission_id != mission.id or artifact.task_id != task.id:
                 raise StateConflict("Artifact scope does not match the approval")
             self.artifacts.read(artifact)
+        from agentos.services.contracts import contract_for
+
+        role_contract = contract_for(mission)
+        if role_contract is not None:
+            expected = role_contract.review_evidence(mission, task, task.outputs or {})
+            actual = {
+                self.repository.artifact(ref).name: self.artifacts.read(
+                    self.repository.artifact(ref)
+                ).decode("utf-8")
+                for ref in task.artifact_refs
+            }
+            if len(task.artifact_refs) != len(expected) or actual != expected:
+                raise StateConflict("Review evidence does not match its contract")
+            return
         from agentos.services.creator import (
             creator_review_evidence,
             has_sources,

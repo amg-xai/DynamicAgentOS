@@ -107,6 +107,8 @@ class PlanningEvidence(Definition):
     objectives: dict[Identifier, Annotated[str, Field(min_length=1, max_length=2000)]] = Field(
         max_length=8
     )
+    # Role contract that owns validation and review evidence (None for legacy roles).
+    contract: Identifier | None = None
 
 
 class MissionCreate(Definition):

@@ -324,11 +324,15 @@ from the upstream project reports **779 backend passes + 3 existing platform ski
 **123 frontend tests**, **11 continuous journeys** and **26 desktop tests**. These are
 dated evidence, not live counters.
 
-**This archive** ships the backend suite (**209 passed + 1 opt-in live skip** on
-2026-11-27) but not the upstream frontend tests, continuous journeys or desktop tests.
-CI therefore runs: the backend suite with lint, format and type checks (Linux and
-Windows); the research-site check (scripts parse, referenced files exist) and build;
-the Mission Control strict typecheck and build; and the desktop syntax and format checks.
+**This archive** ships the backend suite (**209 passed + 1 opt-in live skip**) and the
+desktop suite (**26 passed**, restored unchanged from upstream on 2026-11-27, including
+the real owned-backend process test). It does not include the upstream frontend tests
+or continuous journeys: those target the upstream React frontend, which this archive
+replaces with the research site and Mission Control (`frontend/control`).
+CI therefore runs: the backend suite with lint, format and type checks and the desktop
+tests with syntax and format checks (Linux and Windows); the research-site check
+(scripts parse, referenced files exist) and build; and the Mission Control strict
+typecheck and build.
 
 **Model outputs in automated acceptance use injected transport.** Real tools,
 tests and persistence are exercised; real-model quality is not validated.
@@ -346,6 +350,8 @@ npm --prefix frontend test
 npm --prefix frontend run build
 npm --prefix frontend/control ci
 npm --prefix frontend/control run build
+$env:AGENTOS_TEST_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+npm --prefix desktop test
 npm --prefix desktop run check
 npm --prefix desktop run format:check
 ```

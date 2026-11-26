@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node build.mjs",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "build:control": "npm --prefix control run build",
+    "build:all": "node build.mjs && npm --prefix control run build"
   }
 }

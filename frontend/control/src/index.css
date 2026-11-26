@@ -1,0 +1,84 @@
+@import "tailwindcss";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-void: #05060a;
+  --color-cyan: #3df5ff;
+  --color-violet: #8b5cf6;
+  --color-amber: #ffb020;
+  --color-ok: #34d399;
+  --color-bad: #f43f5e;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-void);
+  color: #e2e8f0;
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--color-cyan); outline-offset: 2px; }
+::selection { background: rgb(61 245 255 / 0.3); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.12); border-radius: 8px; }
+
+/* Static backdrop used in Performance mode and behind every WebGL layer. */
+.backdrop-static {
+  background:
+    radial-gradient(60rem 40rem at 15% 10%, rgb(139 92 246 / 0.18), transparent 60%),
+    radial-gradient(50rem 35rem at 85% 90%, rgb(61 245 255 / 0.12), transparent 60%),
+    var(--color-void);
+}
+
+/* Film grain: an inline SVG data URI (allowed by the page CSP). */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+.glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02));
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 20px 50px -25px rgb(0 0 0 / 0.8);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+
+@keyframes orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes counter { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+@keyframes pulse-ring { 0% { transform: scale(0.9); opacity: 0.7; } 100% { transform: scale(1.6); opacity: 0; } }
+.animate-orbit { animation: orbit var(--orbit-duration, 60s) linear infinite; }
+.animate-counter { animation: counter var(--orbit-duration, 60s) linear infinite; }
+.animate-pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+@keyframes screen-enter { from { opacity: 0; transform: translateY(24px); filter: blur(8px); } }
+.screen-enter { animation: screen-enter 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes dash-flow { to { stroke-dashoffset: -28; } }
+@keyframes dash-scan { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.flow-dash { animation: dash-flow 0.6s linear infinite; }
+.perf .animate-orbit, .perf .animate-counter, .perf .animate-pulse-ring { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Markdown artifacts */
+.prose-agent h1, .prose-agent h2, .prose-agent h3 { font-weight: 700; margin: 1.2em 0 0.5em; color: #f8fafc; }
+.prose-agent h1 { font-size: 1.5rem; }
+.prose-agent h2 { font-size: 1.25rem; }
+.prose-agent h3 { font-size: 1.05rem; }
+.prose-agent p, .prose-agent li { line-height: 1.65; color: #cbd5e1; }
+.prose-agent ul { list-style: disc; padding-left: 1.4em; }
+.prose-agent ol { list-style: decimal; padding-left: 1.4em; }
+.prose-agent a { color: var(--color-cyan); text-decoration: underline; }
+.prose-agent code { font-family: var(--font-mono); background: rgb(255 255 255 / 0.07); padding: 0.1em 0.35em; border-radius: 4px; }
+.prose-agent pre { background: rgb(0 0 0 / 0.4); padding: 1em; border-radius: 10px; overflow: auto; }
+.prose-agent table { border-collapse: collapse; margin: 1em 0; }
+.prose-agent th, .prose-agent td { border: 1px solid rgb(255 255 255 / 0.12); padding: 0.35em 0.7em; text-align: left; }

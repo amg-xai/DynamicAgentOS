@@ -1,0 +1,367 @@
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { api, post, type Mission, type Task } from "@/api";
+import ArtifactViewer from "@/components/ArtifactViewer";
+import WorkflowCanvas from "@/components/WorkflowCanvas";
+import { useDeck } from "@/lib/deck";
+import { useAction, useApi, useDebounced } from "@/lib/hooks";
+import { usePerf } from "@/lib/perf";
+import { go } from "@/lib/router";
+import { lookOf } from "@/roles";
+import { Button, Empty, ErrorBox, inputClass, JsonView, Mono, Panel, ScreenTitle, STATUS_COLOR, StatusPill, timeAgo } from "@/ui";
+
+const MissionGraph = lazy(() => import("@/three/MissionGraph"));
+const STATUSES = ["", "PENDING", "READY", "RUNNING", "WAITING_APPROVAL", "BLOCKED", "FAILED", "COMPLETED", "CANCELLED"];
+
+function MissionList() {
+  const deck = useDeck();
+  const [query, setQuery] = useState("");
+  const [role, setRole] = useState("");
+  const [status, setStatus] = useState("");
+  const q = useDebounced(query.trim(), 300);
+  const params = `${q ? `&query=${encodeURIComponent(q)}` : ""}${role ? `&role_id=${role}` : ""}${status ? `&status=${status}` : ""}`;
+  const { data, error, loading } = useApi(() => api.missions(params), [params], 10_000);
+  return (
+    <div>
+      <ScreenTitle kicker="Flight log" title="Missions" />
+      <div className="mb-5 grid gap-3 md:grid-cols-[1fr_12rem_12rem]">
+        <input className={inputClass} placeholder="Search goals…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search missions" />
+        <select className={inputClass} value={role} onChange={(e) => setRole(e.target.value)} aria-label="Filter by role">
+          <option value="" className="bg-void">All roles</option>
+          {deck.roles.map((r) => (
+            <option key={r.id} value={r.id} className="bg-void">
+              {r.name}
+            </option>
+          ))}
+        </select>
+        <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
+          {STATUSES.map((s) => (
+            <option key={s} value={s} className="bg-void">
+              {s ? s.replaceAll("_", " ").toLowerCase() : "Any status"}
+            </option>
+          ))}
+        </select>
+      </div>
+      <ErrorBox error={error} />
+      {!loading && data?.length === 0 && <Empty>No missions match. Launch one from Command or Roles.</Empty>}
+      <div className="grid gap-3">
+        {data?.map((m, i) => {
+          const done = m.tasks.filter((t) => t.status === "COMPLETED").length;
+          const look = lookOf(m.role_id);
+          return (
+            <motion.button
+              key={m.id}
+              type="button"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(i * 0.03, 0.4) }}
+              whileHover={{ x: 4 }}
+              onClick={() => go("missions", m.id)}
+              className="glass flex items-center gap-4 rounded-2xl px-5 py-4 text-left"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-void" style={{ background: look.color }}>
+                {look.glyph}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-white">{m.goal}</span>
+                <span className="mt-1 flex items-center gap-2">
+                  <span className="h-1 w-40 overflow-hidden rounded-full bg-white/10">
+                    <span className="block h-full rounded-full bg-cyan" style={{ width: `${(done / Math.max(1, m.tasks.length)) * 100}%` }} />
+                  </span>
+                  <Mono>
+                    {done}/{m.tasks.length} tasks · {m.role_id} · {timeAgo(m.updated_at)}
+                  </Mono>
+                </span>
+              </span>
+              <StatusPill status={m.status} />
+            </motion.button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Stepper({ tasks, selected, onSelect }: { tasks: Task[]; selected: string | null; onSelect: (id: string) => void }) {
+  return (
+    <ol className="flex flex-wrap items-center gap-y-3">
+      {tasks.map((t, i) => {
+        const color = STATUS_COLOR[t.status] ?? "#94a3b8";
+        return (
+          <li key={t.id} className="flex items-center">
+            <button
+              type="button"
+              onClick={() => onSelect(t.id)}
+              className="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs ring-1 transition"
+              style={{ color, background: selected === t.id ? `${color}26` : "transparent", boxShadow: `inset 0 0 0 1px ${color}55` }}
+            >
+              <span className="flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-bold text-void" style={{ background: color }}>
+                {t.status === "COMPLETED" ? "✓" : i + 1}
+              </span>
+              <span className="text-slate-200">{t.title}</span>
+            </button>
+            {i < tasks.length - 1 && <span className="mx-1 h-px w-6 bg-white/15" />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Follow-up actions that only exist after a mission's review was approved. */
+function FollowUps({ mission }: { mission: Mission }) {
+  const deck = useDeck();
+  const { busy, error, run } = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const [emails, setEmails] = useState<string[]>([]);
+  if (mission.status !== "COMPLETED") return null;
+  const outputs = (id: string) => (mission.tasks.find((t) => t.id === id)?.outputs ?? {}) as Record<string, unknown>;
+  const stage = async (path: string, body: unknown, label: string) => {
+    const result = await run(
+      () => post(path, body),
+      () => ({ title: `${label} staged for approval`, body: "Nothing has been sent yet.", action: { label: "Open Approvals", run: () => go("approvals") } }),
+    );
+    if (result) {
+      setDone(`${label} staged. Approve it in the Approvals inbox.`);
+      deck.refresh();
+    }
+  };
+
+  let content: ReactNode = null;
+  if (mission.planning?.contract === "mail_triage_v1") {
+    const messages = (outputs("summarize").messages ?? []) as { id: string; sender: string; subject: string; suspicious: boolean }[];
+    const drafts = new Set(((outputs("draft").drafts ?? []) as { email_id: string }[]).map((d) => d.email_id));
+    const events = new Set(((outputs("tasks").calendar_suggestions ?? []) as { email_id: string }[]).map((e) => e.email_id));
+    content = (
+      <ul className="divide-y divide-white/5">
+        {messages.map((m) => (
+          <li key={m.id} className="flex flex-wrap items-center gap-2 py-2.5">
+            <span className="min-w-0 flex-1 text-sm">
+              <span className="text-slate-200">{m.subject}</span> <Mono>{m.sender}</Mono>
+              {m.suspicious && <span className="ml-2 rounded bg-bad/20 px-1.5 text-[11px] text-rose-300">suspicious: no actions</span>}
+            </span>
+            {!m.suspicious && (
+              <>
+                {drafts.has(m.id) && (
+                  <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "send_draft", email_id: m.id }, "Reply")}>
+                    Stage reply
+                  </Button>
+                )}
+                {events.has(m.id) && (
+                  <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "calendar_event", email_id: m.id }, "Calendar event")}>
+                    Stage event
+                  </Button>
+                )}
+                <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/mail/${mission.id}/stage`, { kind: "archive", email_id: m.id }, "Archive")}>
+                  Stage archive
+                </Button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (mission.planning?.contract === "home_v1") {
+    const proposals = (outputs("energy").proposals ?? []) as { entity_id: string; domain: string; service: string; reason: string }[];
+    content = proposals.length ? (
+      <ul className="divide-y divide-white/5">
+        {proposals.map((p) => (
+          <li key={p.entity_id} className="flex flex-wrap items-center gap-2 py-2.5">
+            <span className="min-w-0 flex-1 text-sm text-slate-200">
+              <Mono>
+                {p.domain}.{p.service}
+              </Mono>{" "}
+              {p.entity_id}: <span className="text-slate-400">{p.reason}</span>
+            </span>
+            <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={() => void stage(`/workflows/home/${mission.id}/stage`, { entity_id: p.entity_id }, "Device action")}>
+              Stage
+            </Button>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <div className="text-sm text-slate-500">No device proposals in this plan.</div>
+    );
+  } else if (mission.planning?.contract === "exam_prep_v1") {
+    const drafts = (outputs("followups").emails ?? []) as { to: string; subject: string }[];
+    content = (
+      <div className="space-y-3 text-sm">
+        <p className="text-slate-400">Schedules the reminders now and stages the calendar batch and the emails you tick for approval.</p>
+        {drafts.map((d) => (
+          <label key={d.to} className="flex items-center gap-2 text-slate-200">
+            <input type="checkbox" className="accent-cyan" checked={emails.includes(d.to)} onChange={(e) => setEmails(e.target.checked ? [...emails, d.to] : emails.filter((x) => x !== d.to))} />
+            Email {d.to}: <span className="text-slate-400">{d.subject}</span>
+          </label>
+        ))}
+        <Button variant="primary" disabled={busy} onClick={() => void stage(`/workflows/exam-prep/${mission.id}/apply`, { reminders: true, calendar: true, emails }, "Calendar and emails")}>
+          Apply plan
+        </Button>
+      </div>
+    );
+  }
+  if (!content) return null;
+  return (
+    <Panel title="Next steps (each needs your approval)">
+      {content}
+      {done && (
+        <div className="mt-3 text-sm text-ok">
+          {done}{" "}
+          <button type="button" className="underline" onClick={() => go("approvals")}>
+            Open Approvals
+          </button>
+        </div>
+      )}
+      <ErrorBox error={error} className="mt-3" />
+    </Panel>
+  );
+}
+
+function MissionView({ id }: { id: string }) {
+  const { lite } = usePerf();
+  const deck = useDeck();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<"workflow" | "3d">("workflow");
+  const [replayKey, setReplayKey] = useState(0);
+  const mission = useApi(() => api.mission(id), [id], 4000);
+  const events = useApi(() => api.events(id), [id], 4000);
+  const artifacts = useApi(() => api.artifacts(id), [id, mission.data?.version], undefined);
+  const { busy, error, run } = useAction();
+  const m = mission.data;
+  if (!m) return <div className="py-20 text-center"><ErrorBox error={mission.error} />{!mission.error && <span className="font-mono text-sm text-slate-500">Loading mission…</span>}</div>;
+  const task = m.tasks.find((t) => t.id === selected) ?? null;
+  const runnable = !["COMPLETED", "CANCELLED", "WAITING_APPROVAL", "RUNNING"].includes(m.status);
+  const runIt = async () => {
+    const updated = await run(
+      () => api.run(m),
+      (result) => {
+        const done = result.tasks.filter((t) => t.status === "COMPLETED").length;
+        if (result.status === "WAITING_APPROVAL")
+          return { title: "Mission ran: waiting for your approval", body: `${done}/${result.tasks.length} tasks done. Review the evidence before anything is applied.`, action: { label: "Review now", run: () => go("approvals") } };
+        if (result.status === "FAILED") return { title: "Mission stopped with a failure", body: result.tasks.find((t) => t.error)?.error ?? "See the failed node." };
+        return { title: `Mission ${result.status.toLowerCase().replaceAll("_", " ")}`, body: `${done}/${result.tasks.length} tasks completed.` };
+      },
+    );
+    if (updated) {
+      await Promise.all([mission.reload(), events.reload()]);
+      setReplayKey((k) => k + 1);
+      deck.refresh();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <button type="button" onClick={() => go("missions")} className="text-xs text-cyan hover:underline">
+        ← All missions
+      </button>
+      <ScreenTitle kicker={`${m.role_id} mission · v${m.version}`} title={m.goal.length > 70 ? `${m.goal.slice(0, 70)}…` : m.goal}>
+        <div className="flex items-center gap-3">
+          <StatusPill status={m.status} className="text-sm" />
+          {m.status === "WAITING_APPROVAL" && (
+            <Button variant="amber" onClick={() => go("approvals")}>
+              Review now
+            </Button>
+          )}
+          {runnable && (
+            <Button variant="primary" disabled={busy} onClick={() => void runIt()}>
+              {busy ? "Running…" : "Run mission"}
+            </Button>
+          )}
+        </div>
+      </ScreenTitle>
+      <ErrorBox error={error} />
+      <Panel>
+        <Stepper tasks={m.tasks} selected={selected} onSelect={setSelected} />
+      </Panel>
+      <div className="grid gap-6">
+        <div className="glass relative h-[420px] overflow-hidden rounded-2xl">
+          {view === "workflow" ? (
+            <WorkflowCanvas tasks={m.tasks} events={events.data ?? []} selected={selected} onSelect={setSelected} replayKey={replayKey} />
+          ) : lite ? (
+            <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-500">3D graph is off in Performance mode. Use the workflow view.</div>
+          ) : (
+            <Suspense fallback={<div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">Booting 3D graph…</div>}>
+              <MissionGraph tasks={m.tasks} selected={selected} onSelect={setSelected} running={busy || m.status === "RUNNING"} />
+            </Suspense>
+          )}
+          <div className="absolute right-3 top-3 z-10 flex gap-1 rounded-lg bg-black/50 p-1">
+            {(["workflow", "3d"] as const).map((v) => (
+              <button key={v} type="button" onClick={() => setView(v)} className={`rounded-md px-2.5 py-1 text-xs font-semibold ${view === v ? "bg-cyan text-void" : "text-slate-300 hover:bg-white/10"}`}>
+                {v === "workflow" ? "Workflow" : "3D graph"}
+              </button>
+            ))}
+          </div>
+          <div className="pointer-events-none absolute left-4 top-3 font-mono text-[10px] uppercase tracking-[0.3em] text-slate-500">
+            {view === "workflow" ? "Drag to pan · scroll to zoom · click a node" : "Drag to orbit · click a node"}
+          </div>
+          {busy && (
+            <div className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-violet/20">
+              <div className="h-full w-1/3 animate-[dash-scan_1s_linear_infinite] bg-violet" />
+            </div>
+          )}
+        </div>
+        <Panel title={task ? task.title : "Task detail"}>
+          <AnimatePresence mode="wait">
+            {task ? (
+              <motion.div key={task.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusPill status={task.status} />
+                  <Mono>agent {task.agent_id}</Mono>
+                  <Mono>· attempts {task.attempts}</Mono>
+                  {task.review_required && <span className="rounded bg-amber/15 px-1.5 text-[11px] text-amber">human review</span>}
+                </div>
+                {task.error && <ErrorBox error={task.error} />}
+                {m.planning && (m.planning as { objectives?: Record<string, string> }).objectives?.[task.id] && (
+                  <p className="text-sm text-slate-400">{(m.planning as { objectives?: Record<string, string> }).objectives?.[task.id]}</p>
+                )}
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Outputs</div>
+                {task.outputs ? <JsonView value={task.outputs} className="max-h-72" /> : <div className="text-sm text-slate-500">Not produced yet.</div>}
+              </motion.div>
+            ) : (
+              <motion.div key="none" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3 text-sm text-slate-400">
+                <p>{m.planning?.rationale ?? "Select a task to inspect it."}</p>
+                {m.planning?.constraints?.length ? (
+                  <ul className="space-y-1.5">
+                    {m.planning.constraints.map((c) => (
+                      <li key={c} className="flex gap-2">
+                        <span className="text-cyan">◆</span>
+                        {c}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Panel>
+      </div>
+      <FollowUps mission={m} />
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <Panel title="Evidence">
+          {artifacts.data && <ArtifactViewer key={artifacts.data.map((a) => a.id).join()} artifacts={artifacts.data} />}
+        </Panel>
+        <Panel title="Event timeline">
+          <ul className="max-h-[32rem] space-y-2 overflow-auto pr-1">
+            <AnimatePresence initial={false}>
+              {[...(events.data ?? [])].reverse().map((e) => (
+                <motion.li key={e.sequence} layout initial={{ opacity: 0, y: -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm text-slate-200">{e.action.replaceAll("_", " ")}</span>
+                    <Mono>#{e.sequence}</Mono>
+                  </div>
+                  <Mono>
+                    {e.actor}
+                    {e.task_id ? ` · ${e.task_id}` : ""} · {timeAgo(e.timestamp)}
+                  </Mono>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+export default function Missions({ missionId }: { missionId: string | null }) {
+  return missionId ? <MissionView id={missionId} /> : <MissionList />;
+}

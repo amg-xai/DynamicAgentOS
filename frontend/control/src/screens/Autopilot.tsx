@@ -1,0 +1,215 @@
+import { useState } from "react";
+import { motion } from "motion/react";
+import { api, type StandingMission } from "@/api";
+import { useDeck } from "@/lib/deck";
+import { useAction, useApi } from "@/lib/hooks";
+import { lookOf } from "@/roles";
+import { Button, Empty, ErrorBox, Field, HoldButton, inputClass, Mono, Panel, ScreenTitle, timeAgo } from "@/ui";
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function describe(t: StandingMission["trigger"]): string {
+  if (t.kind === "interval") return `every ${t.every_minutes} min`;
+  if (t.kind === "daily") return `daily at ${t.at.slice(0, 5)}${t.weekdays.length && t.weekdays.length < 7 ? ` on ${t.weekdays.map((d) => DAYS[d]).join(", ")}` : ""}`;
+  return `on event “${t.event}”`;
+}
+
+function CreateForm({ roles, onCreated }: { roles: string[]; onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [role, setRole] = useState(roles[0] ?? "");
+  const [goal, setGoal] = useState("");
+  const [kind, setKind] = useState<"interval" | "daily" | "event">("daily");
+  const [every, setEvery] = useState("60");
+  const [at, setAt] = useState("07:30");
+  const [weekdays, setWeekdays] = useState<number[]>([0, 1, 2, 3, 4]);
+  const [event, setEvent] = useState("");
+  const [calls, setCalls] = useState("40");
+  const [runtime, setRuntime] = useState("300");
+  const { busy, error, run } = useAction();
+  const trigger =
+    kind === "interval" ? { kind, every_minutes: Number(every) } : kind === "daily" ? { kind, at, weekdays } : { kind, event };
+  return (
+    <form
+      className="grid gap-4 md:grid-cols-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const created = await run(
+          () => api.createStanding({ name, role_id: role, goal, trigger, budget: { max_tool_calls: Number(calls), max_runtime_seconds: Number(runtime) } }),
+          (c) => `Standing mission “${c.name}” created`,
+        );
+        if (created) {
+          setName("");
+          setGoal("");
+          onCreated();
+        }
+      }}
+    >
+      <Field label="Name">
+        <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Morning inbox triage" required />
+      </Field>
+      <Field label="Role" hint="Only roles with an unattended launcher are listed">
+        <select className={inputClass} value={role} onChange={(e) => setRole(e.target.value)}>
+          {roles.map((r) => (
+            <option key={r} value={r} className="bg-void">
+              {r}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Goal" className="md:col-span-2">
+        <input className={inputClass} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Triage my inbox and draft replies" required />
+      </Field>
+      <Field label="Trigger">
+        <div className="flex gap-2">
+          {(["daily", "interval", "event"] as const).map((k) => (
+            <Button key={k} variant={kind === k ? "primary" : "ghost"} onClick={() => setKind(k)} className="px-3 py-1.5 text-xs">
+              {k}
+            </Button>
+          ))}
+        </div>
+      </Field>
+      <div>
+        {kind === "interval" && (
+          <Field label="Every (minutes)" hint="At least 15">
+            <input className={inputClass} type="number" min={15} value={every} onChange={(e) => setEvery(e.target.value)} />
+          </Field>
+        )}
+        {kind === "daily" && (
+          <Field label="At">
+            <div className="flex flex-wrap items-center gap-2">
+              <input className={`${inputClass} w-32`} type="time" value={at} onChange={(e) => setAt(e.target.value)} />
+              {DAYS.map((d, i) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setWeekdays(weekdays.includes(i) ? weekdays.filter((x) => x !== i) : [...weekdays, i].sort())}
+                  className={`rounded-md px-2 py-1 text-xs ${weekdays.includes(i) ? "bg-violet text-white" : "bg-white/5 text-slate-400"}`}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+        {kind === "event" && (
+          <Field label="Event name" hint="Fired by the signed webhook">
+            <input className={inputClass} value={event} onChange={(e) => setEvent(e.target.value)} placeholder="new_email" />
+          </Field>
+        )}
+      </div>
+      <Field label="Budget: max tool calls">
+        <input className={inputClass} type="number" value={calls} onChange={(e) => setCalls(e.target.value)} />
+      </Field>
+      <Field label="Budget: max runtime (s)">
+        <input className={inputClass} type="number" value={runtime} onChange={(e) => setRuntime(e.target.value)} />
+      </Field>
+      <div className="space-y-3 md:col-span-2">
+        <ErrorBox error={error} />
+        <Button variant="primary" type="submit" disabled={busy || !role}>
+          Create standing mission
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export default function Autopilot() {
+  const deck = useDeck();
+  const standing = useApi(() => api.standing(), [], 5000);
+  const { busy, error, run } = useAction();
+  const [killed, setKilled] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const reload = () => {
+    void standing.reload();
+    deck.refresh();
+  };
+  const act = async (fn: () => Promise<unknown>, message: string) => {
+    await run(fn, message);
+    reload();
+  };
+  const items = standing.data?.items ?? [];
+  const anyRunning = items.some((i) => i.running || i.standing.enabled);
+
+  return (
+    <div className="space-y-8">
+      <ScreenTitle kicker="Standing missions" title="Autopilot">
+        <div className="flex flex-col items-end gap-2">
+          <HoldButton
+            variant="danger"
+            ms={1500}
+            disabled={!anyRunning}
+            className="px-8 py-4 text-base tracking-widest"
+            onConfirm={() =>
+              void run(async () => {
+                const result = await api.killAll();
+                return result;
+              }, (r) => ({ title: "Kill switch engaged", body: `Stopped ${r.killed.length} run(s); every standing mission is disabled.` })).then((r) => r && setKilled(`Kill switch: stopped ${r.killed.length} run(s) and disabled every standing mission.`)).finally(reload)
+            }
+          >
+            ⏻ KILL ALL
+          </HoldButton>
+          <span className="text-xs text-slate-500">Hold 1.5 s: stops runs and disables every standing mission</span>
+        </div>
+      </ScreenTitle>
+      {killed && <div className="rounded-xl bg-bad/10 px-4 py-3 text-sm text-rose-200">{killed}</div>}
+      <ErrorBox error={error ?? standing.error} />
+      <div className="grid gap-4">
+        {items.length === 0 && !standing.loading && <Empty>No standing missions yet. Create one below, or start a price watch from Shopping.</Empty>}
+        {items.map(({ standing: s, running }, i) => {
+          const look = lookOf(s.role_id);
+          return (
+            <motion.div key={s.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass flex flex-wrap items-center gap-4 rounded-2xl p-5">
+              <div className="relative flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold text-void" style={{ background: s.enabled ? look.color : "#334155" }}>
+                {look.glyph}
+                {running && <span className="animate-pulse-ring absolute inset-0 rounded-xl ring-2 ring-violet" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 font-semibold text-white">
+                  {s.name}
+                  {running && <span className="rounded bg-violet/30 px-1.5 text-[11px] text-violet-100">running</span>}
+                  {!s.enabled && <span className="rounded bg-white/10 px-1.5 text-[11px] text-slate-400">paused</span>}
+                </div>
+                <div className="truncate text-sm text-slate-400">{s.goal}</div>
+                <Mono>
+                  {s.role_id} · {describe(s.trigger)} · ran {s.run_count}× · last {timeAgo(s.last_run_at)}
+                  {s.last_outcome ? ` · ${s.last_outcome}` : ""}
+                </Mono>
+                {s.last_error && <div className="mt-1 text-xs text-rose-300">{s.last_error}</div>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => void act(() => api.toggleStanding(s.id, !s.enabled), s.enabled ? `Paused “${s.name}”` : `Enabled “${s.name}”`)}>
+                  {s.enabled ? "Pause" : "Enable"}
+                </Button>
+                <Button disabled={busy || running} onClick={() => void act(() => api.triggerStanding(s.id), `Triggered “${s.name}”: a run is starting`)}>
+                  Run now
+                </Button>
+                {running && (
+                  <Button variant="danger" disabled={busy} onClick={() => void act(() => api.killStanding(s.id), `Killed the running “${s.name}”`)}>
+                    Kill
+                  </Button>
+                )}
+                {confirmDelete === s.id ? (
+                  <>
+                    <Button variant="danger" disabled={busy} onClick={() => void act(() => api.deleteStanding(s.id), `Deleted “${s.name}”`)}>
+                      Confirm delete
+                    </Button>
+                    <Button onClick={() => setConfirmDelete(null)}>Keep</Button>
+                  </>
+                ) : (
+                  <Button disabled={busy} onClick={() => setConfirmDelete(s.id)}>
+                    Delete
+                  </Button>
+                )}
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
+      {standing.data && (
+        <Panel title="New standing mission">
+          <CreateForm roles={standing.data.supported_roles} onCreated={reload} />
+        </Panel>
+      )}
+    </div>
+  );
+}

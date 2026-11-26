@@ -242,6 +242,11 @@ Open **[Mission Control](http://127.0.0.1:8000/app/)**. Select a workflow,
 click **+ New mission**, create its fixed scenario and choose **Run mission**.
 Inspect tasks/artifacts, then explicitly accept or deny the result. Stop with **Ctrl+C**.
 
+The 3D **Mission Control** for all roles (workflow canvas, approvals inbox, autopilot) lives
+in [`frontend/control`](frontend/control/README.md): build it with
+`npm --prefix frontend/control install` and `npm --prefix frontend/control run build`, then
+open `/app/control/` on the running server.
+
 **Offline demo means scripted generation with zero model calls.** Developer tools
 still perform real scratch patch checks and tests. Ignored `.agentos/demo/` data
 is separate from normal history; original source files remain unchanged.

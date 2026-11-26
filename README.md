@@ -59,6 +59,7 @@ fixed scenarios and scripted generation; it cannot answer arbitrary requests.
 | **Autonomy tiers**        | Tools are `auto`, `auto_notify` or `approval`. External actions are staged with a digest and run once only after explicit approval.    |
 | **Standing missions**     | Interval, daily or signed-webhook triggers run normal missions with budgets and kill switches (in-process scheduler).                  |
 | **Integrations**          | Provider layer with `offline` (default, fixtures), `free` and `live` modes; failures degrade to labelled cached/fixture data.           |
+| **Email & Task Manager**  | Read-only Gmail triage with injection flagging, tasks, calendar suggestions and drafts; send/archive/events need approval. |
 | **Study Scheduler**       | Deterministic OR-Tools CP-SAT exam timetable with independent verification, `.ics` export and progress re-planning; no model needed.   |
 
 Mission Control exposes role/agent discovery, mission creation, task dependencies,

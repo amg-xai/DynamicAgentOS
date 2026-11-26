@@ -129,6 +129,7 @@ class IntegrationGateway:
         mode: IntegrationMode | None = None,
         cache_ttl_seconds: float = 6 * 3600,
         clock: Callable[[], float] = time.monotonic,
+        cacheable: frozenset[str] = frozenset(),
     ) -> None:
         self.live = live
         self.id = live.id
@@ -137,6 +138,9 @@ class IntegrationGateway:
         self._ttl = cache_ttl_seconds
         self._clock = clock
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        # Only idempotent reads may be cached and replayed. A write such as "send" must
+        # never fall back to a cached success, or a failed send could look delivered.
+        self._cacheable = cacheable
 
     @property
     def mode(self) -> IntegrationMode:
@@ -201,7 +205,8 @@ class IntegrationGateway:
             except Exception:
                 category = "unexpected"
             else:
-                self._cache[_cache_key(operation, params)] = (self._clock(), data)
+                if operation in self._cacheable:
+                    self._cache[_cache_key(operation, params)] = (self._clock(), data)
                 result = ProviderResult(data=data, mode=mode, source="live", degraded=False)
                 self._emit(operation, result, started, mission_id)
                 return result

@@ -27,6 +27,7 @@ from agentos.adapters.demo import (
 from agentos.adapters.developer import DeveloperExecutor, register_local_tools
 from agentos.adapters.embeddings import EmbeddingSettings, OllamaEmbeddings
 from agentos.adapters.local_tools import LocalWorkspaceTools
+from agentos.adapters.mail import MailExecutor
 from agentos.adapters.manifests import load_registry
 from agentos.adapters.memory_index import MemoryIndexStore
 from agentos.adapters.memory_sources import MemoryCorpus
@@ -42,6 +43,7 @@ from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.autonomy import autonomy_router, client_actor
+from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
@@ -94,6 +96,7 @@ from agentos.services.creator_planning import (
 )
 from agentos.services.developer import developer_mission
 from agentos.services.execution import ExecutorRegistry
+from agentos.services.mail_planning import mail_agents, mail_kind
 from agentos.services.memory import SemanticMemory
 from agentos.services.missions import MissionService
 from agentos.services.orchestration import Orchestrator
@@ -232,6 +235,14 @@ def create_app(
             except StateConflict:
                 continue
             bindings.register_agent(candidate.id, scheduler_executor)
+        # Email & Task Manager: rules always; a configured model may only reword.
+        mail_executor = MailExecutor(tools, role, model if demo_root is None else None)
+        for candidate in catalog.agents():
+            try:
+                mail_kind(candidate)
+            except StateConflict:
+                continue
+            bindings.register_agent(candidate.id, mail_executor)
     if executors is None and workspace is not None and generator is not None:
         register_local_tools(
             tools, LocalWorkspaceTools(workspace, memory, repository.path.parent / "scratch")
@@ -493,6 +504,22 @@ def create_app(
             )
 
     orchestrator = Orchestrator(catalog, repository, bindings, storage)
+    try:
+        mail_agents(catalog)
+    except StateConflict:
+        pass  # mail role not installed
+    else:
+        standing_missions.register_launcher(
+            "mail",
+            MailLauncher(
+                missions=missions,
+                repository=repository,
+                orchestrator=orchestrator,
+                memory=memory,
+                registry=catalog,
+                executors=bindings,
+            ),
+        )
     try:
         scheduler_agents(catalog)
     except StateConflict:
@@ -1168,6 +1195,18 @@ def create_app(
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
 
+    app.include_router(
+        mail_router(
+            role=role,
+            missions=missions,
+            registry=catalog,
+            executors=bindings,
+            repository=repository,
+            memory=memory,
+            tools=tools,
+            actions=autonomy_store.actions,
+        )
+    )
     app.include_router(
         scheduler_router(
             role=role,

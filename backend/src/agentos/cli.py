@@ -30,7 +30,7 @@ def setup_sample(root: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AgentOS local Mission Control")
-    parser.add_argument("command", choices=("serve", "setup-sample", "doctor"))
+    parser.add_argument("command", choices=("serve", "setup-sample", "doctor", "google-auth"))
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--json", action="store_true", help="Print doctor results as JSON")
@@ -42,7 +42,18 @@ def main() -> None:
         default="developer",
         help="Workflow to check with doctor",
     )
+    parser.add_argument(
+        "--allow-send", action="store_true", help="google-auth: also request gmail.send"
+    )
+    parser.add_argument(
+        "--allow-archive", action="store_true", help="google-auth: also request gmail.modify"
+    )
     args = parser.parse_args()
+    if args.command == "google-auth":
+        from agentos.integrations.google_auth_cli import authorize
+
+        load_dotenv(args.root.resolve() / ".env", override=False)
+        raise SystemExit(authorize(args.allow_send, args.allow_archive))
     desktop_session = os.environ.get("AGENTOS_DESKTOP_SESSION", "")
     if args.desktop and (
         args.command != "serve" or re.fullmatch(r"[0-9a-f]{32}", desktop_session) is None

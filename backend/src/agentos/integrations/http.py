@@ -67,6 +67,7 @@ class IntegrationHttpClient:
         *,
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
+        form: dict[str, str] | None = None,
         headers: dict[str, str] | None = None,
         cacheable: bool = False,
     ) -> Any:
@@ -86,7 +87,7 @@ class IntegrationHttpClient:
                     transport=self._transport, timeout=self._timeout, follow_redirects=False
                 ) as client:
                     response = await client.request(
-                        method, url, params=params, json=json_body, headers=merged
+                        method, url, params=params, json=json_body, data=form, headers=merged
                     )
             except httpx.TimeoutException:
                 category = "timeout"

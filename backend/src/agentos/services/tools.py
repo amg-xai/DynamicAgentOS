@@ -205,9 +205,16 @@ class ToolRegistry:
         inputs: dict[str, Any],
         context: ExecutionContext,
         summary: str,
+        *,
+        post_review: bool = False,
     ) -> ActionApproval:
-        """Record the exact call for human review. Nothing external happens here."""
+        """Record the exact call for human review. Nothing external happens here.
+
+        `post_review` stages from an already approved mission (no run claim), so its
+        audit goes to the claim-free action log.
+        """
         definition = self._tools[tool_id][0] if tool_id in self._tools else None
+        audit = self._action_audit if post_review else self._audit
         try:
             definition, _ = self._lookup(tool_id)
             if not definition.requires_approval:
@@ -239,7 +246,7 @@ class ToolRegistry:
             )
             staged = self._ledger.stage(action)
         except Exception as exc:
-            self._audit(
+            audit(
                 self._event(
                     definition,
                     tool_id,
@@ -250,7 +257,7 @@ class ToolRegistry:
                 )
             )
             raise
-        self._audit(self._event(definition, tool_id, role, context, "staged"))
+        audit(self._event(definition, tool_id, role, context, "staged"))
         if self._notifier is not None:
             self._notifier.notify(
                 "Approval needed",

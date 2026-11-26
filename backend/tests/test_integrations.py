@@ -34,7 +34,8 @@ def gateway(
 ) -> tuple[IntegrationGateway, FlakyProvider]:
     provider = FlakyProvider()
     record = events.append if events is not None else None
-    return IntegrationGateway(provider, record, mode=mode), provider
+    gateway = IntegrationGateway(provider, record, mode=mode, cacheable=frozenset({"search"}))
+    return gateway, provider
 
 
 def test_offline_mode_uses_labelled_fixture_without_network() -> None:
@@ -183,3 +184,13 @@ def test_health_reports_offline_by_default() -> None:
     health = Integrations().health()
     assert {item.provider for item in health} >= {"web_research", "notify_webhook"}
     assert all(item.status == "offline" for item in health)
+
+
+def test_writes_never_replay_cached_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "k")
+    provider = FlakyProvider()
+    gw = IntegrationGateway(provider, mode=IntegrationMode.LIVE)  # nothing cacheable
+    assert asyncio.run(gw.call("search", {"query": "q"})).source == "live"
+    provider.fail = True
+    replay = asyncio.run(gw.call("search", {"query": "q"}))
+    assert replay.source == "fixture" and replay.degraded

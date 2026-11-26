@@ -1,0 +1,7 @@
+{
+  "provider": "google_calendar",
+  "label": "Scripted offline fixture. No calendar is changed.",
+  "operations": {
+    "create_event": [{"response": {"created": false, "event_id": ""}}]
+  }
+}

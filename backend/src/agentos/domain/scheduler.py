@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import Field, model_validator
 
 from agentos.domain.base import Definition, Identifier
+from agentos.domain.schema_tools import self_contained
 
 SCHEDULER_CONTRACT = "study_schedule_v1"
 MAX_HORIZON_DAYS = 120
@@ -167,22 +168,8 @@ def _bounded_text(max_length: int) -> dict[str, Any]:
     return {"type": "string", "minLength": 1, "maxLength": max_length}
 
 
-def _inline(node: Any, defs: dict[str, Any]) -> Any:
-    if isinstance(node, dict):
-        ref = node.get("$ref")
-        if isinstance(ref, str) and ref.startswith("#/$defs/"):
-            return _inline(defs[ref.removeprefix("#/$defs/")], defs)
-        return {key: _inline(value, defs) for key, value in node.items() if key != "$defs"}
-    if isinstance(node, list):
-        return [_inline(item, defs) for item in node]
-    return node
-
-
 def _model(model: type[Definition]) -> dict[str, Any]:
-    """Self-contained schema (no $refs) so properties can be reused in agent manifests."""
-    schema = model.model_json_schema()
-    inlined: dict[str, Any] = _inline(schema, schema.get("$defs", {}))
-    return inlined
+    return self_contained(model)
 
 
 def input_schema(kind: SchedulerKind) -> dict[str, Any]:

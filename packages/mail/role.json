@@ -1,0 +1,41 @@
+{
+  "kind": "role",
+  "schema_version": 1,
+  "role": {
+    "id": "mail",
+    "name": "Email & Task Manager",
+    "description": "Reads your recent email read-only, flags injected instructions, and produces a digest, tasks with deadlines, calendar suggestions and draft replies. Sending, archiving and calendar events each need separate approval.",
+    "agents": [
+      "mail_summarize",
+      "mail_priority",
+      "mail_tasks",
+      "mail_followup",
+      "mail_draft",
+      "mail_planner"
+    ],
+    "tools": [
+      "gmail_read",
+      "gmail_send",
+      "gmail_archive",
+      "calendar_create_event"
+    ],
+    "keywords": [
+      "email",
+      "emails",
+      "inbox",
+      "gmail",
+      "mail",
+      "reply",
+      "replies",
+      "follow up",
+      "follow-up",
+      "triage",
+      "unread",
+      "newsletter"
+    ],
+    "examples": [
+      "Triage my inbox from the last two days and draft replies to anything urgent.",
+      "Find deadlines and meeting requests in my recent email."
+    ]
+  }
+}

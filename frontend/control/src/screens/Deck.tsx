@@ -1,8 +1,11 @@
 // Agent Command Deck. The 3D stage is decorative; every fact it shows is also in the HUD
-// as text, real buttons and a polite live region. Phase 2: agent creatures, states, tool
-// stations and beams, driven by a replay of recorded real offline runs (labelled DEMO).
+// as text, real buttons and a polite live region. Agents, stations and the task graph are
+// driven by real mission events (live stream + log), or by the labelled DEMO replay.
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
-import { api, type AgentInfo } from "@/api";
+import { AnimatePresence } from "motion/react";
+import { api, get, type ActionApproval, type AgentInfo, type Mission } from "@/api";
+import ApprovalCard, { type HeroItem } from "@/deck/ApprovalCard";
+import { useMissionFeed } from "@/deck/feed";
 import { useDeck } from "@/lib/deck";
 import { useApi } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
@@ -67,10 +70,29 @@ function ModeBadges({ modes }: { modes: { offline: number; free: number; live: n
   );
 }
 
-type Action = { type: "event"; event: DeckEvent; name: (id: string) => string } | { type: "reset" };
+type Action =
+  | { type: "event"; event: DeckEvent; name: (id: string) => string; at?: number; quiet?: boolean }
+  | { type: "reset" };
 
 function liveReducer(state: DeckLive, action: Action): DeckLive {
-  return action.type === "reset" ? EMPTY : reduce(state, action.event, Date.now(), action.name);
+  return action.type === "reset" ? EMPTY : reduce(state, action.event, action.at ?? Date.now(), action.name, action.quiet);
+}
+
+const FRESH_MS = 30_000;
+const DAY_MS = 86_400_000;
+
+/** Missions worth showing: running, waiting for you (last day), plus the one in focus. */
+function watchList(missions: Mission[], focusId: string | null): Mission[] {
+  const now = Date.now();
+  const picked = missions.filter(
+    (m) => m.id === focusId || m.status === "RUNNING" || (m.status === "WAITING_APPROVAL" && now - new Date(m.updated_at).getTime() < DAY_MS),
+  );
+  return picked.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 6);
+}
+
+function autoFocus(missions: Mission[]): Mission | undefined {
+  const recent = [...missions].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  return recent.find((m) => m.status === "RUNNING") ?? recent.find((m) => m.status === "WAITING_APPROVAL") ?? recent[0];
 }
 
 /** The core while a replay runs: what the agents are doing right now. */
@@ -118,7 +140,73 @@ export default function Deck() {
     return () => window.clearInterval(id);
   }, [demo.playing]);
 
-  const replayCore = demo.playing ? coreFromLive(live) : null;
+  // ---------------------------------------------------------------- live wiring
+  const [chosen, setChosen] = useState<string | null>(null);
+  const focus = deck.missions.find((m) => m.id === chosen) ?? autoFocus(deck.missions);
+  const watch = useMemo(() => watchList(deck.missions, focus?.id ?? null), [deck.missions, focus?.id]);
+  const feed = useMissionFeed(
+    watch,
+    useCallback((event: DeckEvent, at: number, quiet: boolean) => dispatch({ type: "event", event, name: agentName, at, quiet }), [agentName]),
+    !demo.playing,
+  );
+  // After a demo, reload the real logs so the deck shows reality again.
+  const [wasPlaying, setWasPlaying] = useState(false);
+  useEffect(() => {
+    if (demo.playing) setWasPlaying(true);
+    else if (wasPlaying) {
+      setWasPlaying(false);
+      dispatch({ type: "reset" });
+      feed.reset();
+    }
+  }, [demo.playing, wasPlaying, feed]);
+
+  // Unfold the focused mission's graph node by node (instant under reduced motion).
+  const [revealed, setRevealed] = useState(0);
+  const taskCount = focus?.tasks.length ?? 0;
+  useEffect(() => {
+    if (reduced) {
+      setRevealed(taskCount);
+      return;
+    }
+    setRevealed(0);
+    let n = 0;
+    const id = window.setInterval(() => {
+      n += 1;
+      setRevealed(n);
+      if (n >= taskCount) window.clearInterval(id);
+    }, 260);
+    return () => window.clearInterval(id);
+  }, [focus?.id, taskCount, reduced]);
+  const unfolding = revealed < taskCount;
+  const fresh = focus ? Date.now() - new Date(focus.created_at).getTime() < FRESH_MS : false;
+
+  // What the focused mission is waiting for: result reviews and staged actions.
+  const pending = useApi(
+    async () => {
+      if (!focus) return { approvals: [], actions: [] as ActionApproval[] };
+      const [approvals, actions] = await Promise.all([
+        api.approvals(focus.id),
+        get<ActionApproval[]>(`/actions?mission_id=${focus.id}&status=PENDING`),
+      ]);
+      return { approvals: approvals.filter((a) => a.status === "PENDING"), actions };
+    },
+    [focus?.id, focus?.version],
+    8000,
+  );
+  const heroItems: HeroItem[] = focus
+    ? [
+        ...(pending.data?.approvals ?? []).map((approval) => ({
+          kind: "result" as const,
+          approval,
+          mission: focus,
+          agentId: focus.tasks.find((t) => t.id === approval.task_id)?.agent_id ?? approval.task_id,
+        })),
+        ...(pending.data?.actions ?? []).map((action) => ({ kind: "action" as const, action, mission: focus, agentId: action.agent_id })),
+      ]
+    : [];
+  const [hero, setHero] = useState<HeroItem | null>(null);
+
+  const replayCore = demo.playing ? coreFromLive(live) : unfolding && fresh ? "thinking" : coreFromLive(live);
   const core: CoreState = replayCore ?? summary.core;
   const coreReason = replayCore ? `DEMO replay: agents ${replayCore === "thinking" ? "working" : replayCore}` : summary.reason;
   const modes = useMemo(() => Object.fromEntries(STATIONS.map((s) => [s.id, stationMode(s, deck.health)])), [deck.health]);
@@ -169,6 +257,8 @@ export default function Deck() {
                 onLost={() => setLost(true)}
                 crew={{
                   agents,
+                  graph: focus && !demo.playing ? { tasks: focus.tasks, revealed } : null,
+                  focusAgent: hero?.agentId ?? null,
                   roles: deck.roles.map((r) => ({ id: r.id, name: r.name })),
                   live,
                   modes,
@@ -228,15 +318,75 @@ export default function Deck() {
           </div>
         )}
 
+        {/* Approval moment: dim the deck, the camera dollies to the agent, the card appears. */}
+        <AnimatePresence>
+          {hero && (
+            <>
+              <div className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(ellipse_at_center,transparent_10%,rgb(5_6_10/0.78)_70%)]" />
+              <ApprovalCard
+                key={hero.kind === "result" ? hero.approval.id : hero.action.id}
+                item={hero}
+                onClose={() => setHero(null)}
+                onDecided={async (mission) => {
+                  const events = await feed.after(mission);
+                  deck.refresh();
+                  void pending.reload();
+                  return events;
+                }}
+              />
+            </>
+          )}
+        </AnimatePresence>
+
+        {!demo.playing && focus && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-end justify-between gap-3 p-4">
+            <div className="glass pointer-events-auto max-w-md rounded-xl px-4 py-2.5">
+              <label htmlFor="deck-focus" className="font-mono text-[10px] uppercase tracking-[0.3em] text-slate-400">
+                Mission on the deck
+              </label>
+              <select
+                id="deck-focus"
+                className="mt-1 block w-full truncate rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-sm text-white"
+                value={focus.id}
+                onChange={(e) => setChosen(e.target.value)}
+              >
+                {[...deck.missions].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 25).map((m) => (
+                  <option key={m.id} value={m.id} className="bg-void">
+                    {m.role_id} · {m.status.toLowerCase().replaceAll("_", " ")} · {m.goal.slice(0, 60)}
+                  </option>
+                ))}
+              </select>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button className="px-2.5 py-1 text-xs" onClick={() => void feed.replay(focus)} title="Replay this mission's last run from its event log">
+                  ↻ Replay last run
+                </Button>
+                <Button className="px-2.5 py-1 text-xs" onClick={() => go("missions", focus.id)}>
+                  Open mission
+                </Button>
+              </div>
+            </div>
+            {heroItems.length > 0 && !hero && (
+              <button
+                type="button"
+                onClick={() => setHero(heroItems[0])}
+                className="pointer-events-auto rounded-xl bg-amber px-5 py-3 text-left text-void shadow-[0_0_40px_-8px_#ffb020]"
+              >
+                <div className="font-mono text-[10px] font-bold uppercase tracking-[0.25em]">Waiting for you</div>
+                <div className="text-sm font-bold">Review here ({heroItems.length}) →</div>
+              </button>
+            )}
+          </div>
+        )}
+
         {debug && stats && (
-          <div className="absolute bottom-3 right-3 rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] leading-5 text-emerald-300">
+          <div className="absolute right-3 top-24 z-10 rounded-lg bg-black/70 px-3 py-2 font-mono text-[11px] leading-5 text-emerald-300">
             {stats.fps} fps · {stats.calls} calls · {(stats.triangles / 1000).toFixed(1)}k tris
             <br />
             quality {stats.tier} · dpr {stats.dpr}
             {reduced ? " · reduced motion" : ""}
           </div>
         )}
-        {reduced && show3d && <div className="absolute bottom-3 left-3 font-mono text-[10px] uppercase tracking-widest text-slate-500">Reduced motion: still view</div>}
+        {reduced && show3d && <div className="absolute left-4 top-24 font-mono text-[10px] uppercase tracking-widest text-slate-500">Reduced motion: still view</div>}
       </div>
 
       <div className="sr-only" role="status" aria-live="polite">

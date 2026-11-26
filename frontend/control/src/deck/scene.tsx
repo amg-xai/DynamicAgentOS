@@ -7,7 +7,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
+import type { Task } from "@/api";
 import Creatures, { effectiveStatus } from "./agents3d";
+import TaskGraph from "./graph3d";
 import { layoutAgents, propPosition, roleAngles, stationPositions, type DeckAgent } from "./layout";
 import { BASE, CORE_COLOR, type CoreState } from "./palette";
 import RoleProp from "./props";
@@ -244,14 +246,25 @@ function Starfield({ count, still }: { count: number; still: boolean }) {
 }
 
 // Gentle parallax that follows the pointer; reduced motion keeps the camera fixed.
-function CameraRig({ still }: { still: boolean }) {
+// With a focus (the approval moment) it dollies in front of that agent and looks at it.
+function CameraRig({ still, focus }: { still: boolean; focus: { current: THREE.Vector3 | null } }) {
   const look = useMemo(() => new THREE.Vector3(0, 1.2, 0), []);
+  const goal = useMemo(() => new THREE.Vector3(), []);
+  const aim = useMemo(() => new THREE.Vector3(), []);
+  const outward = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, pointer }, delta) => {
-    const k = still ? 1 : Math.min(1, delta * 1.5);
-    const x = still ? 0 : pointer.x * 1.1;
-    const y = still ? 0 : pointer.y * 0.5;
-    camera.position.x += (x - camera.position.x) * k;
-    camera.position.y += (4 + y - camera.position.y) * k;
+    const k = still ? 1 : Math.min(1, delta * (focus.current ? 2.2 : 1.5));
+    if (focus.current) {
+      outward.set(focus.current.x, 0, focus.current.z).normalize();
+      goal.copy(focus.current).addScaledVector(outward, 2.6);
+      goal.y += 1.1;
+      aim.copy(focus.current);
+    } else {
+      goal.set(still ? 0 : pointer.x * 1.1, 4 + (still ? 0 : pointer.y * 0.5), 10.5);
+      aim.set(0, 1.2, 0);
+    }
+    camera.position.lerp(goal, k);
+    look.lerp(aim, k);
     camera.lookAt(look);
   });
   return null;
@@ -293,6 +306,8 @@ function DebugProbe({ onStats, tier }: { onStats: (s: DebugStats) => void; tier:
 
 export interface CrewProps {
   agents: DeckAgent[];
+  graph: { tasks: Task[]; revealed: number } | null;
+  focusAgent: string | null;
   roles: { id: string; name: string }[];
   live: DeckLive;
   modes: Record<string, StationMode>;
@@ -304,7 +319,19 @@ export interface CrewProps {
 const ACTIVE = new Set(["thinking", "using_tool", "waiting_approval"]);
 
 /** Agents, role props and tool stations on one slowly orbiting group. */
-function Crew({ agents, roles, live, modes, hovered, onHover, onSelect, still }: CrewProps & { still: boolean }) {
+function Crew({
+  agents,
+  roles,
+  live,
+  modes,
+  hovered,
+  onHover,
+  onSelect,
+  graph,
+  focusAgent,
+  focusWorld,
+  still,
+}: CrewProps & { still: boolean; focusWorld: { current: THREE.Vector3 | null } }) {
   const group = useRef<THREE.Group>(null);
   const roleIds = useMemo(() => roles.map((r) => r.id), [roles]);
   const placed = useMemo(() => layoutAgents(agents, roleIds), [agents, roleIds]);
@@ -316,9 +343,13 @@ function Crew({ agents, roles, live, modes, hovered, onHover, onSelect, still }:
     const busy = members.filter((a) => ACTIVE.has(effectiveStatus(live.agents[a.id]?.status, live.agents[a.id]?.since ?? 0, now))).length;
     return Math.min(1, busy / 2);
   };
+  const placedById = useMemo(() => new Map(placed.map((a) => [a.id, a])), [placed]);
   useFrame((_, delta) => {
-    // Pause the orbit while you hover an agent so its tooltip stays put.
-    if (!still && !hovered && group.current) group.current.rotation.y += delta * 0.02;
+    if (!group.current) return;
+    // Pause the orbit while you hover an agent or an approval is open.
+    if (!still && !hovered && !focusAgent) group.current.rotation.y += delta * 0.02;
+    const target = focusAgent ? placedById.get(focusAgent) : undefined;
+    focusWorld.current = target ? group.current.localToWorld(target.pos.clone()) : null;
   });
   return (
     <group ref={group}>
@@ -327,6 +358,7 @@ function Crew({ agents, roles, live, modes, hovered, onHover, onSelect, still }:
         <RoleProp key={r.id} role={r.id} name={r.name.split(" (")[0]} pos={propPosition(angles[r.id])} level={level(r.id)} still={still} />
       ))}
       <Stations positions={stations} modes={modes} live={live} agents={placed} still={still} />
+      {graph && <TaskGraph tasks={graph.tasks} placed={placedById} live={live} revealed={graph.revealed} still={still} />}
     </group>
   );
 }
@@ -353,6 +385,7 @@ export default function DeckScene({
   onLost: () => void;
 }) {
   const quality = TIERS[tier];
+  const focusWorld = useRef<THREE.Vector3 | null>(null);
   return (
     <Canvas
       // A hidden tab renders nothing; reduced motion renders only when something changes.
@@ -385,8 +418,8 @@ export default function DeckScene({
       <Platform still={still} />
       <Beams still={still} />
       <Core state={core} still={still} />
-      <Crew {...crew} still={still} />
-      <CameraRig still={still} />
+      <Crew {...crew} still={still} focusWorld={focusWorld} />
+      <CameraRig still={still} focus={focusWorld} />
       {quality.bloom && (
         <EffectComposer multisampling={0}>
           <Bloom intensity={0.7} luminanceThreshold={0.35} luminanceSmoothing={0.4} mipmapBlur />

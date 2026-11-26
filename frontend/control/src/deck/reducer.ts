@@ -42,7 +42,14 @@ interface Activity {
   subject?: string;
 }
 
-export function reduce(state: DeckLive, event: DeckEvent, now: number, name: (agentId: string) => string): DeckLive {
+/** `quiet`: loading history; update states but keep the announcement (nothing new happened). */
+export function reduce(
+  state: DeckLive,
+  event: DeckEvent,
+  now: number,
+  name: (agentId: string) => string,
+  quiet = false,
+): DeckLive {
   const current = state.agents[event.agentId] ?? { status: "idle", station: null, step: null, since: now };
   const activity = (event.details.activity ?? null) as Activity | null;
   let next: AgentLive = current;
@@ -93,7 +100,7 @@ export function reduce(state: DeckLive, event: DeckEvent, now: number, name: (ag
   return {
     agents: { ...state.agents, [event.agentId]: next },
     stationHits,
-    announcement: announcement ?? state.announcement,
+    announcement: quiet ? state.announcement : (announcement ?? state.announcement),
   };
 }
 

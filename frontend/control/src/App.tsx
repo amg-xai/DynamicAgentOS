@@ -192,7 +192,7 @@ function useShortcuts() {
     let pendingG = 0;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (target?.closest?.("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "/") {
         e.preventDefault();
         if (!window.location.hash.startsWith("#/command") && window.location.hash !== "" && window.location.hash !== "#/") go("command");

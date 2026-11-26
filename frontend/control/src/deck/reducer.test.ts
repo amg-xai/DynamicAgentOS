@@ -3,6 +3,7 @@ import type { ProviderHealth } from "@/api";
 import recorded from "./demo-runs.json";
 import { demoSchedule } from "./demo";
 import { EMPTY, reduce, toDeckEvent, type DeckLive, type RecordedTask } from "./reducer";
+import { topoOrder } from "./order";
 import { STATIONS, stationMode, stationOfTool } from "./stations";
 
 interface Run {
@@ -92,5 +93,18 @@ describe("stations and demo schedule", () => {
     const expected = RUNS.reduce((n, r) => n + r.events.filter((e) => e.task).length, 0);
     expect(schedule.length).toBe(expected);
     for (let i = 1; i < schedule.length; i++) expect(schedule[i].at).toBeGreaterThanOrEqual(schedule[i - 1].at);
+  });
+});
+
+describe("task graph order", () => {
+  it.each(RUNS.map((r) => [r.role, r] as const))("%s unfolds every task after its dependencies", (_, run) => {
+    const tasks = run.tasks as unknown as { id: string; dependencies: string[] }[];
+    const order = topoOrder(tasks);
+    expect(order.length).toBe(tasks.length);
+    for (const task of tasks) for (const dep of task.dependencies) expect(order.indexOf(dep)).toBeLessThan(order.indexOf(task.id));
+  });
+
+  it("never loops on a malformed graph", () => {
+    expect(topoOrder([{ id: "a", dependencies: ["b"] }, { id: "b", dependencies: ["a"] }])).toEqual([]);
   });
 });

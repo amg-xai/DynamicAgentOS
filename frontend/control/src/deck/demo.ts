@@ -15,7 +15,8 @@ interface Run {
 const RUNS = recorded.runs as unknown as Run[];
 const STAGGER_MS = 1600;
 
-const pace = (action: string, details: Record<string, unknown>) =>
+/** Viewing pace per event (ms); shared with the live replay of fresh runs. */
+export const pace = (action: string, details: Record<string, unknown>) =>
   action === "tool_started" ? 900 : action === "agent_activity" ? (details.activity as { verb?: string })?.verb === "schedule" ? 1300 : 700 : action === "task_state_changed" ? 420 : 160;
 
 export interface DemoSchedule {

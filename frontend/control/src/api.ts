@@ -233,8 +233,18 @@ export interface SystemStatus {
 
 // ------------------------------------------------------------------ calls
 
+export interface AgentInfo {
+  id: string;
+  name: string;
+  role: string;
+  capability: string | null;
+  tools: string[];
+  permissions: string[];
+}
+
 export const api = {
   status: () => get<SystemStatus>("/status"),
+  agents: () => get<AgentInfo[]>("/agents"),
   roles: () => get<Role[]>("/roles"),
   route: (goal: string) => post<RouteDecision>("/route", { goal }),
   missions: (params = "") => get<Mission[]>(`/missions?limit=100${params}`),

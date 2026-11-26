@@ -7,8 +7,14 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
+import Creatures, { effectiveStatus } from "./agents3d";
+import { layoutAgents, propPosition, roleAngles, stationPositions, type DeckAgent } from "./layout";
 import { BASE, CORE_COLOR, type CoreState } from "./palette";
+import RoleProp from "./props";
 import { TIERS, type Tier } from "./quality";
+import type { DeckLive } from "./reducer";
+import type { StationMode } from "./stations";
+import Stations from "./stations3d";
 
 export interface DebugStats {
   fps: number;
@@ -283,6 +289,48 @@ function DebugProbe({ onStats, tier }: { onStats: (s: DebugStats) => void; tier:
   return null;
 }
 
+// ---------------------------------------------------------------- crew
+
+export interface CrewProps {
+  agents: DeckAgent[];
+  roles: { id: string; name: string }[];
+  live: DeckLive;
+  modes: Record<string, StationMode>;
+  hovered: string | null;
+  onHover: (id: string | null, at?: { x: number; y: number }) => void;
+  onSelect: (id: string) => void;
+}
+
+const ACTIVE = new Set(["thinking", "using_tool", "waiting_approval"]);
+
+/** Agents, role props and tool stations on one slowly orbiting group. */
+function Crew({ agents, roles, live, modes, hovered, onHover, onSelect, still }: CrewProps & { still: boolean }) {
+  const group = useRef<THREE.Group>(null);
+  const roleIds = useMemo(() => roles.map((r) => r.id), [roles]);
+  const placed = useMemo(() => layoutAgents(agents, roleIds), [agents, roleIds]);
+  const angles = useMemo(() => roleAngles(roleIds), [roleIds]);
+  const stations = useMemo(() => stationPositions(), []);
+  const now = Date.now();
+  const level = (role: string) => {
+    const members = placed.filter((a) => a.role === role);
+    const busy = members.filter((a) => ACTIVE.has(effectiveStatus(live.agents[a.id]?.status, live.agents[a.id]?.since ?? 0, now))).length;
+    return Math.min(1, busy / 2);
+  };
+  useFrame((_, delta) => {
+    // Pause the orbit while you hover an agent so its tooltip stays put.
+    if (!still && !hovered && group.current) group.current.rotation.y += delta * 0.02;
+  });
+  return (
+    <group ref={group}>
+      <Creatures agents={placed} live={live} stations={stations} still={still} hovered={hovered} onHover={onHover} onSelect={onSelect} />
+      {roles.map((r) => (
+        <RoleProp key={r.id} role={r.id} name={r.name.split(" (")[0]} pos={propPosition(angles[r.id])} level={level(r.id)} still={still} />
+      ))}
+      <Stations positions={stations} modes={modes} live={live} agents={placed} still={still} />
+    </group>
+  );
+}
+
 // ---------------------------------------------------------------- canvas
 
 export default function DeckScene({
@@ -293,7 +341,9 @@ export default function DeckScene({
   onTier,
   onStats,
   onLost,
+  crew,
 }: {
+  crew: CrewProps;
   core: CoreState;
   still: boolean;
   visible: boolean;
@@ -335,6 +385,7 @@ export default function DeckScene({
       <Platform still={still} />
       <Beams still={still} />
       <Core state={core} still={still} />
+      <Crew {...crew} still={still} />
       <CameraRig still={still} />
       {quality.bloom && (
         <EffectComposer multisampling={0}>

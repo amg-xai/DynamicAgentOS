@@ -257,7 +257,7 @@ def create_app(
     )
     if executors is None:
         # Deterministic Study Scheduler: no model or keys, so bound in every mode.
-        scheduler_executor = SchedulerExecutor()
+        scheduler_executor = SchedulerExecutor(tools.record_activity)
         for candidate in catalog.agents():
             try:
                 scheduler_kind(candidate)

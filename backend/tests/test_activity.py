@@ -340,3 +340,31 @@ def test_stream_times_out_when_idle_and_stops_on_disconnect() -> None:
     assert collect(
         after=0, load_events=nothing, load_state=pending, disconnected=gone, sleep=tick
     ) == ["retry: 2000\n\n"]
+
+
+def test_scheduler_reports_its_in_process_solver_step(demo_root: Path) -> None:
+    from datetime import date, timedelta
+
+    start = date.today() + timedelta(days=1)
+    api = client(demo_root)
+    mission = api.post(
+        "/workflows/scheduler",
+        json={
+            "goal": "Plan my exam revision",
+            "settings": {"start_date": start.isoformat()},
+            "subjects": [
+                {
+                    "id": "maths",
+                    "name": "Maths",
+                    "exam_date": (start + timedelta(days=14)).isoformat(),
+                    "difficulty": 3,
+                }
+            ],
+        },
+    ).json()
+    api.post(f"/missions/{mission['id']}/run", json={"expected_version": 1})
+    events = api.get(f"/missions/{mission['id']}/events?limit=1000").json()
+    steps = [e["details"]["activity"] for e in events if e["action"] == "agent_activity"]
+    assert [s["verb"] for s in steps] == ["schedule", "schedule"]
+    assert steps[0]["agent_id"] == "study_timetable" and "CP-SAT" in steps[0]["subject"]
+    assert steps[1]["subject"].startswith("Placed ") and steps[1]["count"] > 0

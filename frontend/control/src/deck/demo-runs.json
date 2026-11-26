@@ -1,0 +1,2613 @@
+{
+ "recorded_at": "2026-11-26T20:58:16+00:00",
+ "note": "Real offline runs (fixtures, no keys). Replayed paced for viewing; labelled DEMO.",
+ "runs": [
+  {
+   "role": "student",
+   "goal": "Plan my exam revision",
+   "status": "WAITING_APPROVAL",
+   "tasks": [
+    {
+     "id": "material",
+     "title": "Analyse study material",
+     "agent_id": "study_material",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "priority",
+     "title": "Prioritise subjects",
+     "agent_id": "study_priority",
+     "dependencies": [
+      "material"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "timetable",
+     "title": "Build and verify timetable",
+     "agent_id": "study_timetable",
+     "dependencies": [
+      "material",
+      "priority"
+     ],
+     "review_required": true
+    }
+   ],
+   "events": [
+    {
+     "seq": 1,
+     "ms": 0,
+     "action": "mission_created",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 2,
+     "ms": 0,
+     "action": "mission_planned",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 3,
+     "ms": 0,
+     "action": "task_created",
+     "task": "material",
+     "details": {
+      "status": "READY",
+      "agent_id": "study_material"
+     }
+    },
+    {
+     "seq": 4,
+     "ms": 0,
+     "action": "task_created",
+     "task": "priority",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "study_priority"
+     }
+    },
+    {
+     "seq": 5,
+     "ms": 0,
+     "action": "task_created",
+     "task": "timetable",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "study_timetable"
+     }
+    },
+    {
+     "seq": 6,
+     "ms": 63,
+     "action": "run_claimed",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 7,
+     "ms": 81,
+     "action": "task_start",
+     "task": "material",
+     "details": {}
+    },
+    {
+     "seq": 8,
+     "ms": 81,
+     "action": "task_state_changed",
+     "task": "material",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 9,
+     "ms": 81,
+     "action": "task_executed",
+     "task": "material",
+     "details": {}
+    },
+    {
+     "seq": 10,
+     "ms": 81,
+     "action": "task_state_changed",
+     "task": "material",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 11,
+     "ms": 81,
+     "action": "task_state_changed",
+     "task": "priority",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 12,
+     "ms": 95,
+     "action": "task_start",
+     "task": "priority",
+     "details": {}
+    },
+    {
+     "seq": 13,
+     "ms": 95,
+     "action": "task_state_changed",
+     "task": "priority",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 14,
+     "ms": 99,
+     "action": "task_executed",
+     "task": "priority",
+     "details": {}
+    },
+    {
+     "seq": 15,
+     "ms": 99,
+     "action": "task_state_changed",
+     "task": "priority",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 16,
+     "ms": 99,
+     "action": "task_state_changed",
+     "task": "timetable",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 17,
+     "ms": 111,
+     "action": "task_start",
+     "task": "timetable",
+     "details": {}
+    },
+    {
+     "seq": 18,
+     "ms": 111,
+     "action": "task_state_changed",
+     "task": "timetable",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 19,
+     "ms": 119,
+     "action": "agent_activity",
+     "task": "timetable",
+     "details": {
+      "activity": {
+       "agent_id": "study_timetable",
+       "verb": "schedule",
+       "icon": "calendar",
+       "subject": "Solving a timetable for 2 subject(s) with CP-SAT",
+       "count": 2
+      }
+     }
+    },
+    {
+     "seq": 20,
+     "ms": 231,
+     "action": "agent_activity",
+     "task": "timetable",
+     "details": {
+      "activity": {
+       "agent_id": "study_timetable",
+       "verb": "schedule",
+       "icon": "calendar",
+       "subject": "Placed 17 study session(s)",
+       "count": 17
+      }
+     }
+    },
+    {
+     "seq": 21,
+     "ms": 249,
+     "action": "approval_requested",
+     "task": "timetable",
+     "details": {}
+    },
+    {
+     "seq": 22,
+     "ms": 249,
+     "action": "task_state_changed",
+     "task": "timetable",
+     "details": {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL"
+     }
+    },
+    {
+     "seq": 23,
+     "ms": 249,
+     "action": "artifact_created",
+     "task": "timetable",
+     "details": {}
+    },
+    {
+     "seq": 24,
+     "ms": 249,
+     "action": "artifact_created",
+     "task": "timetable",
+     "details": {}
+    },
+    {
+     "seq": 25,
+     "ms": 249,
+     "action": "artifact_created",
+     "task": "timetable",
+     "details": {}
+    },
+    {
+     "seq": 26,
+     "ms": 249,
+     "action": "artifact_created",
+     "task": "timetable",
+     "details": {}
+    },
+    {
+     "seq": 27,
+     "ms": 258,
+     "action": "run_released",
+     "task": null,
+     "details": {}
+    }
+   ]
+  },
+  {
+   "role": "mail",
+   "goal": "Triage my inbox",
+   "status": "WAITING_APPROVAL",
+   "tasks": [
+    {
+     "id": "summarize",
+     "title": "Read and summarise inbox",
+     "agent_id": "mail_summarize",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "priority",
+     "title": "Prioritise emails",
+     "agent_id": "mail_priority",
+     "dependencies": [
+      "summarize"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "tasks",
+     "title": "Extract tasks and events",
+     "agent_id": "mail_tasks",
+     "dependencies": [
+      "priority",
+      "summarize"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "followup",
+     "title": "Find follow-ups",
+     "agent_id": "mail_followup",
+     "dependencies": [
+      "priority",
+      "summarize"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "draft",
+     "title": "Draft replies and verify",
+     "agent_id": "mail_draft",
+     "dependencies": [
+      "followup",
+      "priority",
+      "summarize",
+      "tasks"
+     ],
+     "review_required": true
+    }
+   ],
+   "events": [
+    {
+     "seq": 28,
+     "ms": 0,
+     "action": "mission_created",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 29,
+     "ms": 0,
+     "action": "mission_planned",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 30,
+     "ms": 0,
+     "action": "task_created",
+     "task": "summarize",
+     "details": {
+      "status": "READY",
+      "agent_id": "mail_summarize"
+     }
+    },
+    {
+     "seq": 31,
+     "ms": 0,
+     "action": "task_created",
+     "task": "priority",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "mail_priority"
+     }
+    },
+    {
+     "seq": 32,
+     "ms": 0,
+     "action": "task_created",
+     "task": "tasks",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "mail_tasks"
+     }
+    },
+    {
+     "seq": 33,
+     "ms": 0,
+     "action": "task_created",
+     "task": "followup",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "mail_followup"
+     }
+    },
+    {
+     "seq": 34,
+     "ms": 0,
+     "action": "task_created",
+     "task": "draft",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "mail_draft"
+     }
+    },
+    {
+     "seq": 35,
+     "ms": 95,
+     "action": "run_claimed",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 36,
+     "ms": 115,
+     "action": "task_start",
+     "task": "summarize",
+     "details": {}
+    },
+    {
+     "seq": 37,
+     "ms": 115,
+     "action": "task_state_changed",
+     "task": "summarize",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 38,
+     "ms": 122,
+     "action": "tool_started",
+     "task": "summarize",
+     "details": {
+      "tool_id": "gmail_read",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "mail_summarize",
+       "verb": "read",
+       "icon": "mail-open",
+       "subject": "in:inbox newer_than:2d",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 39,
+     "ms": 129,
+     "action": "tool_completed",
+     "task": "summarize",
+     "details": {
+      "tool_id": "gmail_read",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "mail_summarize",
+       "verb": "read",
+       "icon": "mail-open",
+       "subject": "in:inbox newer_than:2d",
+       "count": 6,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 40,
+     "ms": 142,
+     "action": "task_executed",
+     "task": "summarize",
+     "details": {}
+    },
+    {
+     "seq": 41,
+     "ms": 142,
+     "action": "task_state_changed",
+     "task": "summarize",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 42,
+     "ms": 142,
+     "action": "task_state_changed",
+     "task": "priority",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 43,
+     "ms": 157,
+     "action": "task_start",
+     "task": "priority",
+     "details": {}
+    },
+    {
+     "seq": 44,
+     "ms": 157,
+     "action": "task_state_changed",
+     "task": "priority",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 45,
+     "ms": 160,
+     "action": "task_executed",
+     "task": "priority",
+     "details": {}
+    },
+    {
+     "seq": 46,
+     "ms": 160,
+     "action": "task_state_changed",
+     "task": "priority",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 47,
+     "ms": 160,
+     "action": "task_state_changed",
+     "task": "tasks",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 48,
+     "ms": 160,
+     "action": "task_state_changed",
+     "task": "followup",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 49,
+     "ms": 178,
+     "action": "task_start",
+     "task": "tasks",
+     "details": {}
+    },
+    {
+     "seq": 50,
+     "ms": 178,
+     "action": "task_state_changed",
+     "task": "tasks",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 51,
+     "ms": 190,
+     "action": "task_executed",
+     "task": "tasks",
+     "details": {}
+    },
+    {
+     "seq": 52,
+     "ms": 190,
+     "action": "task_state_changed",
+     "task": "tasks",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 53,
+     "ms": 206,
+     "action": "task_start",
+     "task": "followup",
+     "details": {}
+    },
+    {
+     "seq": 54,
+     "ms": 206,
+     "action": "task_state_changed",
+     "task": "followup",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 55,
+     "ms": 206,
+     "action": "task_executed",
+     "task": "followup",
+     "details": {}
+    },
+    {
+     "seq": 56,
+     "ms": 206,
+     "action": "task_state_changed",
+     "task": "followup",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 57,
+     "ms": 206,
+     "action": "task_state_changed",
+     "task": "draft",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 58,
+     "ms": 226,
+     "action": "task_start",
+     "task": "draft",
+     "details": {}
+    },
+    {
+     "seq": 59,
+     "ms": 226,
+     "action": "task_state_changed",
+     "task": "draft",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 60,
+     "ms": 265,
+     "action": "approval_requested",
+     "task": "draft",
+     "details": {}
+    },
+    {
+     "seq": 61,
+     "ms": 265,
+     "action": "task_state_changed",
+     "task": "draft",
+     "details": {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL"
+     }
+    },
+    {
+     "seq": 62,
+     "ms": 265,
+     "action": "artifact_created",
+     "task": "draft",
+     "details": {}
+    },
+    {
+     "seq": 63,
+     "ms": 265,
+     "action": "artifact_created",
+     "task": "draft",
+     "details": {}
+    },
+    {
+     "seq": 64,
+     "ms": 265,
+     "action": "artifact_created",
+     "task": "draft",
+     "details": {}
+    },
+    {
+     "seq": 65,
+     "ms": 269,
+     "action": "run_released",
+     "task": null,
+     "details": {}
+    }
+   ]
+  },
+  {
+   "role": "shopping",
+   "goal": "Find the best noise cancelling headphones under 10k",
+   "status": "WAITING_APPROVAL",
+   "tasks": [
+    {
+     "id": "requirements",
+     "title": "Clarify requirements",
+     "agent_id": "shop_requirements",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "search",
+     "title": "Search products",
+     "agent_id": "shop_search",
+     "dependencies": [
+      "requirements"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "compare",
+     "title": "Compare and score",
+     "agent_id": "shop_compare",
+     "dependencies": [
+      "requirements",
+      "search"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "reviews",
+     "title": "Summarise reviews",
+     "agent_id": "shop_reviews",
+     "dependencies": [
+      "compare",
+      "search"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "recommend",
+     "title": "Recommend and verify",
+     "agent_id": "shop_recommend",
+     "dependencies": [
+      "compare",
+      "requirements",
+      "reviews",
+      "search"
+     ],
+     "review_required": true
+    }
+   ],
+   "events": [
+    {
+     "seq": 66,
+     "ms": 0,
+     "action": "mission_created",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 67,
+     "ms": 0,
+     "action": "mission_planned",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 68,
+     "ms": 0,
+     "action": "task_created",
+     "task": "requirements",
+     "details": {
+      "status": "READY",
+      "agent_id": "shop_requirements"
+     }
+    },
+    {
+     "seq": 69,
+     "ms": 0,
+     "action": "task_created",
+     "task": "search",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "shop_search"
+     }
+    },
+    {
+     "seq": 70,
+     "ms": 0,
+     "action": "task_created",
+     "task": "compare",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "shop_compare"
+     }
+    },
+    {
+     "seq": 71,
+     "ms": 0,
+     "action": "task_created",
+     "task": "reviews",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "shop_reviews"
+     }
+    },
+    {
+     "seq": 72,
+     "ms": 0,
+     "action": "task_created",
+     "task": "recommend",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "shop_recommend"
+     }
+    },
+    {
+     "seq": 73,
+     "ms": 123,
+     "action": "run_claimed",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 74,
+     "ms": 141,
+     "action": "task_start",
+     "task": "requirements",
+     "details": {}
+    },
+    {
+     "seq": 75,
+     "ms": 141,
+     "action": "task_state_changed",
+     "task": "requirements",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 76,
+     "ms": 141,
+     "action": "task_executed",
+     "task": "requirements",
+     "details": {}
+    },
+    {
+     "seq": 77,
+     "ms": 141,
+     "action": "task_state_changed",
+     "task": "requirements",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 78,
+     "ms": 141,
+     "action": "task_state_changed",
+     "task": "search",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 79,
+     "ms": 155,
+     "action": "task_start",
+     "task": "search",
+     "details": {}
+    },
+    {
+     "seq": 80,
+     "ms": 155,
+     "action": "task_state_changed",
+     "task": "search",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 81,
+     "ms": 166,
+     "action": "tool_started",
+     "task": "search",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "shop_search",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "noise cancelling headphones",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 82,
+     "ms": 171,
+     "action": "tool_completed",
+     "task": "search",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "shop_search",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "noise cancelling headphones",
+       "count": 5,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 83,
+     "ms": 187,
+     "action": "task_executed",
+     "task": "search",
+     "details": {}
+    },
+    {
+     "seq": 84,
+     "ms": 187,
+     "action": "task_state_changed",
+     "task": "search",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 85,
+     "ms": 187,
+     "action": "task_state_changed",
+     "task": "compare",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 86,
+     "ms": 187,
+     "action": "task_start",
+     "task": "compare",
+     "details": {}
+    },
+    {
+     "seq": 87,
+     "ms": 187,
+     "action": "task_state_changed",
+     "task": "compare",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 88,
+     "ms": 202,
+     "action": "tool_started",
+     "task": "compare",
+     "details": {
+      "tool_id": "price_history",
+      "activity": {
+       "agent_id": "shop_compare",
+       "verb": "compare",
+       "icon": "scale",
+       "subject": "prices seen in earlier missions"
+      }
+     }
+    },
+    {
+     "seq": 89,
+     "ms": 206,
+     "action": "tool_completed",
+     "task": "compare",
+     "details": {
+      "tool_id": "price_history",
+      "activity": {
+       "agent_id": "shop_compare",
+       "verb": "compare",
+       "icon": "scale",
+       "subject": "prices seen in earlier missions"
+      }
+     }
+    },
+    {
+     "seq": 90,
+     "ms": 220,
+     "action": "task_executed",
+     "task": "compare",
+     "details": {}
+    },
+    {
+     "seq": 91,
+     "ms": 220,
+     "action": "task_state_changed",
+     "task": "compare",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 92,
+     "ms": 220,
+     "action": "task_state_changed",
+     "task": "reviews",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 93,
+     "ms": 222,
+     "action": "task_start",
+     "task": "reviews",
+     "details": {}
+    },
+    {
+     "seq": 94,
+     "ms": 222,
+     "action": "task_state_changed",
+     "task": "reviews",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 95,
+     "ms": 239,
+     "action": "task_executed",
+     "task": "reviews",
+     "details": {}
+    },
+    {
+     "seq": 96,
+     "ms": 239,
+     "action": "task_state_changed",
+     "task": "reviews",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 97,
+     "ms": 239,
+     "action": "task_state_changed",
+     "task": "recommend",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 98,
+     "ms": 250,
+     "action": "task_start",
+     "task": "recommend",
+     "details": {}
+    },
+    {
+     "seq": 99,
+     "ms": 250,
+     "action": "task_state_changed",
+     "task": "recommend",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 100,
+     "ms": 266,
+     "action": "agent_activity",
+     "task": "recommend",
+     "details": {
+      "activity": {
+       "agent_id": "shop_recommend",
+       "verb": "handoff",
+       "icon": "store",
+       "site": "amazon_in",
+       "subject": "noise cancelling headphones",
+       "url": "https://www.amazon.in/s?k=noise+cancelling+headphones"
+      }
+     }
+    },
+    {
+     "seq": 101,
+     "ms": 282,
+     "action": "approval_requested",
+     "task": "recommend",
+     "details": {}
+    },
+    {
+     "seq": 102,
+     "ms": 282,
+     "action": "task_state_changed",
+     "task": "recommend",
+     "details": {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL"
+     }
+    },
+    {
+     "seq": 103,
+     "ms": 282,
+     "action": "artifact_created",
+     "task": "recommend",
+     "details": {}
+    },
+    {
+     "seq": 104,
+     "ms": 282,
+     "action": "artifact_created",
+     "task": "recommend",
+     "details": {}
+    },
+    {
+     "seq": 105,
+     "ms": 282,
+     "action": "artifact_created",
+     "task": "recommend",
+     "details": {}
+    },
+    {
+     "seq": 106,
+     "ms": 302,
+     "action": "run_released",
+     "task": null,
+     "details": {}
+    }
+   ]
+  },
+  {
+   "role": "trip",
+   "goal": "4-day Jaipur trip",
+   "status": "WAITING_APPROVAL",
+   "tasks": [
+    {
+     "id": "research",
+     "title": "Research destination",
+     "agent_id": "trip_research",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "budget",
+     "title": "Plan budget",
+     "agent_id": "trip_budget",
+     "dependencies": [
+      "research"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "transport_stay",
+     "title": "Find transport and stay",
+     "agent_id": "trip_transport_stay",
+     "dependencies": [
+      "budget"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "itinerary",
+     "title": "Build day-wise itinerary",
+     "agent_id": "trip_itinerary",
+     "dependencies": [
+      "research",
+      "transport_stay"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "review",
+     "title": "Review costs and feasibility",
+     "agent_id": "trip_reviewer",
+     "dependencies": [
+      "budget",
+      "itinerary",
+      "research",
+      "transport_stay"
+     ],
+     "review_required": true
+    }
+   ],
+   "events": [
+    {
+     "seq": 107,
+     "ms": 0,
+     "action": "mission_created",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 108,
+     "ms": 0,
+     "action": "mission_planned",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 109,
+     "ms": 0,
+     "action": "task_created",
+     "task": "research",
+     "details": {
+      "status": "READY",
+      "agent_id": "trip_research"
+     }
+    },
+    {
+     "seq": 110,
+     "ms": 0,
+     "action": "task_created",
+     "task": "budget",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "trip_budget"
+     }
+    },
+    {
+     "seq": 111,
+     "ms": 0,
+     "action": "task_created",
+     "task": "transport_stay",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "trip_transport_stay"
+     }
+    },
+    {
+     "seq": 112,
+     "ms": 0,
+     "action": "task_created",
+     "task": "itinerary",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "trip_itinerary"
+     }
+    },
+    {
+     "seq": 113,
+     "ms": 0,
+     "action": "task_created",
+     "task": "review",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "trip_reviewer"
+     }
+    },
+    {
+     "seq": 114,
+     "ms": 86,
+     "action": "run_claimed",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 115,
+     "ms": 107,
+     "action": "task_start",
+     "task": "research",
+     "details": {}
+    },
+    {
+     "seq": 116,
+     "ms": 107,
+     "action": "task_state_changed",
+     "task": "research",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 117,
+     "ms": 109,
+     "action": "tool_started",
+     "task": "research",
+     "details": {
+      "tool_id": "places_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_research",
+       "verb": "search",
+       "icon": "map-pin",
+       "subject": "Jaipur",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 118,
+     "ms": 117,
+     "action": "tool_completed",
+     "task": "research",
+     "details": {
+      "tool_id": "places_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_research",
+       "verb": "search",
+       "icon": "map-pin",
+       "subject": "Jaipur",
+       "count": 11,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 119,
+     "ms": 117,
+     "action": "task_executed",
+     "task": "research",
+     "details": {}
+    },
+    {
+     "seq": 120,
+     "ms": 117,
+     "action": "task_state_changed",
+     "task": "research",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 121,
+     "ms": 117,
+     "action": "task_state_changed",
+     "task": "budget",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 122,
+     "ms": 134,
+     "action": "task_start",
+     "task": "budget",
+     "details": {}
+    },
+    {
+     "seq": 123,
+     "ms": 134,
+     "action": "task_state_changed",
+     "task": "budget",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 124,
+     "ms": 145,
+     "action": "task_executed",
+     "task": "budget",
+     "details": {}
+    },
+    {
+     "seq": 125,
+     "ms": 145,
+     "action": "task_state_changed",
+     "task": "budget",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 126,
+     "ms": 145,
+     "action": "task_state_changed",
+     "task": "transport_stay",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 127,
+     "ms": 154,
+     "action": "task_start",
+     "task": "transport_stay",
+     "details": {}
+    },
+    {
+     "seq": 128,
+     "ms": 154,
+     "action": "task_state_changed",
+     "task": "transport_stay",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 129,
+     "ms": 162,
+     "action": "tool_started",
+     "task": "transport_stay",
+     "details": {
+      "tool_id": "travel_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_transport_stay",
+       "verb": "search",
+       "icon": "plane",
+       "subject": "ground",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 130,
+     "ms": 167,
+     "action": "tool_completed",
+     "task": "transport_stay",
+     "details": {
+      "tool_id": "travel_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_transport_stay",
+       "verb": "search",
+       "icon": "plane",
+       "subject": "ground",
+       "count": 2,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 131,
+     "ms": 174,
+     "action": "tool_started",
+     "task": "transport_stay",
+     "details": {
+      "tool_id": "travel_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_transport_stay",
+       "verb": "search",
+       "icon": "plane",
+       "subject": "hotels",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 132,
+     "ms": 184,
+     "action": "tool_completed",
+     "task": "transport_stay",
+     "details": {
+      "tool_id": "travel_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_transport_stay",
+       "verb": "search",
+       "icon": "plane",
+       "subject": "hotels",
+       "count": 3,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 133,
+     "ms": 197,
+     "action": "agent_activity",
+     "task": "transport_stay",
+     "details": {
+      "activity": {
+       "agent_id": "trip_transport_stay",
+       "verb": "handoff",
+       "icon": "hotel",
+       "site": "booking_com",
+       "subject": "Jaipur",
+       "url": "https://www.booking.com/searchresults.html?ss=Jaipur"
+      }
+     }
+    },
+    {
+     "seq": 134,
+     "ms": 197,
+     "action": "task_executed",
+     "task": "transport_stay",
+     "details": {}
+    },
+    {
+     "seq": 135,
+     "ms": 197,
+     "action": "task_state_changed",
+     "task": "transport_stay",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 136,
+     "ms": 197,
+     "action": "task_state_changed",
+     "task": "itinerary",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 137,
+     "ms": 221,
+     "action": "task_start",
+     "task": "itinerary",
+     "details": {}
+    },
+    {
+     "seq": 138,
+     "ms": 221,
+     "action": "task_state_changed",
+     "task": "itinerary",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 139,
+     "ms": 229,
+     "action": "tool_started",
+     "task": "itinerary",
+     "details": {
+      "tool_id": "route_matrix",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_itinerary",
+       "verb": "compare",
+       "icon": "route",
+       "subject": "travel times between stops",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 140,
+     "ms": 244,
+     "action": "tool_completed",
+     "task": "itinerary",
+     "details": {
+      "tool_id": "route_matrix",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "trip_itinerary",
+       "verb": "compare",
+       "icon": "route",
+       "subject": "travel times between stops",
+       "count": 12,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 141,
+     "ms": 248,
+     "action": "task_executed",
+     "task": "itinerary",
+     "details": {}
+    },
+    {
+     "seq": 142,
+     "ms": 248,
+     "action": "task_state_changed",
+     "task": "itinerary",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 143,
+     "ms": 248,
+     "action": "task_state_changed",
+     "task": "review",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 144,
+     "ms": 260,
+     "action": "task_start",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 145,
+     "ms": 260,
+     "action": "task_state_changed",
+     "task": "review",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 146,
+     "ms": 296,
+     "action": "approval_requested",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 147,
+     "ms": 296,
+     "action": "task_state_changed",
+     "task": "review",
+     "details": {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL"
+     }
+    },
+    {
+     "seq": 148,
+     "ms": 296,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 149,
+     "ms": 296,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 150,
+     "ms": 296,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 151,
+     "ms": 296,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 152,
+     "ms": 311,
+     "action": "run_released",
+     "task": null,
+     "details": {}
+    }
+   ]
+  },
+  {
+   "role": "home",
+   "goal": "Bedtime routine and chores",
+   "status": "WAITING_APPROVAL",
+   "tasks": [
+    {
+     "id": "devices",
+     "title": "Read devices",
+     "agent_id": "home_devices",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "tasks",
+     "title": "Plan chores",
+     "agent_id": "home_tasks",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "maintenance",
+     "title": "Schedule maintenance",
+     "agent_id": "home_maintenance",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "energy",
+     "title": "Energy and device proposals",
+     "agent_id": "home_energy",
+     "dependencies": [
+      "devices",
+      "maintenance",
+      "tasks"
+     ],
+     "review_required": true
+    }
+   ],
+   "events": [
+    {
+     "seq": 153,
+     "ms": 0,
+     "action": "mission_created",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 154,
+     "ms": 0,
+     "action": "mission_planned",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 155,
+     "ms": 0,
+     "action": "task_created",
+     "task": "devices",
+     "details": {
+      "status": "READY",
+      "agent_id": "home_devices"
+     }
+    },
+    {
+     "seq": 156,
+     "ms": 0,
+     "action": "task_created",
+     "task": "tasks",
+     "details": {
+      "status": "READY",
+      "agent_id": "home_tasks"
+     }
+    },
+    {
+     "seq": 157,
+     "ms": 0,
+     "action": "task_created",
+     "task": "maintenance",
+     "details": {
+      "status": "READY",
+      "agent_id": "home_maintenance"
+     }
+    },
+    {
+     "seq": 158,
+     "ms": 0,
+     "action": "task_created",
+     "task": "energy",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "home_energy"
+     }
+    },
+    {
+     "seq": 159,
+     "ms": 71,
+     "action": "run_claimed",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 160,
+     "ms": 78,
+     "action": "task_start",
+     "task": "devices",
+     "details": {}
+    },
+    {
+     "seq": 161,
+     "ms": 78,
+     "action": "task_state_changed",
+     "task": "devices",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 162,
+     "ms": 94,
+     "action": "tool_started",
+     "task": "devices",
+     "details": {
+      "tool_id": "ha_states",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "home_devices",
+       "verb": "read",
+       "icon": "house",
+       "subject": "device states",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 163,
+     "ms": 99,
+     "action": "tool_completed",
+     "task": "devices",
+     "details": {
+      "tool_id": "ha_states",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "home_devices",
+       "verb": "read",
+       "icon": "house",
+       "subject": "device states",
+       "count": 0,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 164,
+     "ms": 110,
+     "action": "task_executed",
+     "task": "devices",
+     "details": {}
+    },
+    {
+     "seq": 165,
+     "ms": 110,
+     "action": "task_state_changed",
+     "task": "devices",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 166,
+     "ms": 110,
+     "action": "task_start",
+     "task": "tasks",
+     "details": {}
+    },
+    {
+     "seq": 167,
+     "ms": 110,
+     "action": "task_state_changed",
+     "task": "tasks",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 168,
+     "ms": 131,
+     "action": "task_executed",
+     "task": "tasks",
+     "details": {}
+    },
+    {
+     "seq": 169,
+     "ms": 131,
+     "action": "task_state_changed",
+     "task": "tasks",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 170,
+     "ms": 139,
+     "action": "task_start",
+     "task": "maintenance",
+     "details": {}
+    },
+    {
+     "seq": 171,
+     "ms": 139,
+     "action": "task_state_changed",
+     "task": "maintenance",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 172,
+     "ms": 142,
+     "action": "task_executed",
+     "task": "maintenance",
+     "details": {}
+    },
+    {
+     "seq": 173,
+     "ms": 142,
+     "action": "task_state_changed",
+     "task": "maintenance",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 174,
+     "ms": 142,
+     "action": "task_state_changed",
+     "task": "energy",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 175,
+     "ms": 142,
+     "action": "task_start",
+     "task": "energy",
+     "details": {}
+    },
+    {
+     "seq": 176,
+     "ms": 142,
+     "action": "task_state_changed",
+     "task": "energy",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 177,
+     "ms": 174,
+     "action": "approval_requested",
+     "task": "energy",
+     "details": {}
+    },
+    {
+     "seq": 178,
+     "ms": 174,
+     "action": "task_state_changed",
+     "task": "energy",
+     "details": {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL"
+     }
+    },
+    {
+     "seq": 179,
+     "ms": 174,
+     "action": "artifact_created",
+     "task": "energy",
+     "details": {}
+    },
+    {
+     "seq": 180,
+     "ms": 174,
+     "action": "artifact_created",
+     "task": "energy",
+     "details": {}
+    },
+    {
+     "seq": 181,
+     "ms": 174,
+     "action": "artifact_created",
+     "task": "energy",
+     "details": {}
+    },
+    {
+     "seq": 182,
+     "ms": 190,
+     "action": "run_released",
+     "task": null,
+     "details": {}
+    }
+   ]
+  },
+  {
+   "role": "food",
+   "goal": "Dinner from what I have",
+   "status": "WAITING_APPROVAL",
+   "tasks": [
+    {
+     "id": "pantry",
+     "title": "Check your pantry",
+     "agent_id": "food_pantry",
+     "dependencies": [],
+     "review_required": false
+    },
+    {
+     "id": "recipes",
+     "title": "Suggest dishes",
+     "agent_id": "food_chef",
+     "dependencies": [
+      "pantry"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "cart",
+     "title": "Build grocery links",
+     "agent_id": "food_cart",
+     "dependencies": [
+      "recipes"
+     ],
+     "review_required": false
+    },
+    {
+     "id": "review",
+     "title": "Verify the list",
+     "agent_id": "food_review",
+     "dependencies": [
+      "cart",
+      "pantry",
+      "recipes"
+     ],
+     "review_required": true
+    }
+   ],
+   "events": [
+    {
+     "seq": 183,
+     "ms": 0,
+     "action": "mission_created",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 184,
+     "ms": 0,
+     "action": "mission_planned",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 185,
+     "ms": 0,
+     "action": "task_created",
+     "task": "pantry",
+     "details": {
+      "status": "READY",
+      "agent_id": "food_pantry"
+     }
+    },
+    {
+     "seq": 186,
+     "ms": 0,
+     "action": "task_created",
+     "task": "recipes",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "food_chef"
+     }
+    },
+    {
+     "seq": 187,
+     "ms": 0,
+     "action": "task_created",
+     "task": "cart",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "food_cart"
+     }
+    },
+    {
+     "seq": 188,
+     "ms": 0,
+     "action": "task_created",
+     "task": "review",
+     "details": {
+      "status": "PENDING",
+      "agent_id": "food_review"
+     }
+    },
+    {
+     "seq": 189,
+     "ms": 64,
+     "action": "run_claimed",
+     "task": null,
+     "details": {}
+    },
+    {
+     "seq": 190,
+     "ms": 80,
+     "action": "task_start",
+     "task": "pantry",
+     "details": {}
+    },
+    {
+     "seq": 191,
+     "ms": 80,
+     "action": "task_state_changed",
+     "task": "pantry",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 192,
+     "ms": 96,
+     "action": "agent_activity",
+     "task": "pantry",
+     "details": {
+      "activity": {
+       "agent_id": "food_pantry",
+       "verb": "read",
+       "icon": "refrigerator",
+       "subject": "3 ingredient(s) you have",
+       "count": 3
+      }
+     }
+    },
+    {
+     "seq": 193,
+     "ms": 96,
+     "action": "task_executed",
+     "task": "pantry",
+     "details": {}
+    },
+    {
+     "seq": 194,
+     "ms": 96,
+     "action": "task_state_changed",
+     "task": "pantry",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 195,
+     "ms": 96,
+     "action": "task_state_changed",
+     "task": "recipes",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 196,
+     "ms": 112,
+     "action": "task_start",
+     "task": "recipes",
+     "details": {}
+    },
+    {
+     "seq": 197,
+     "ms": 112,
+     "action": "task_state_changed",
+     "task": "recipes",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 198,
+     "ms": 119,
+     "action": "agent_activity",
+     "task": "recipes",
+     "details": {
+      "activity": {
+       "agent_id": "food_chef",
+       "verb": "select",
+       "icon": "chef-hat",
+       "subject": "Paneer butter masala (your pick)",
+       "count": 3
+      }
+     }
+    },
+    {
+     "seq": 199,
+     "ms": 119,
+     "action": "tool_started",
+     "task": "recipes",
+     "details": {
+      "tool_id": "web_research",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_chef",
+       "verb": "search",
+       "icon": "globe",
+       "subject": "Paneer butter masala recipe",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 200,
+     "ms": 127,
+     "action": "tool_completed",
+     "task": "recipes",
+     "details": {
+      "tool_id": "web_research",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_chef",
+       "verb": "search",
+       "icon": "globe",
+       "subject": "Paneer butter masala recipe",
+       "count": 1,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 201,
+     "ms": 143,
+     "action": "task_executed",
+     "task": "recipes",
+     "details": {}
+    },
+    {
+     "seq": 202,
+     "ms": 143,
+     "action": "task_state_changed",
+     "task": "recipes",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 203,
+     "ms": 143,
+     "action": "task_state_changed",
+     "task": "cart",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 204,
+     "ms": 143,
+     "action": "task_start",
+     "task": "cart",
+     "details": {}
+    },
+    {
+     "seq": 205,
+     "ms": 143,
+     "action": "task_state_changed",
+     "task": "cart",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 206,
+     "ms": 159,
+     "action": "tool_started",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "tomato",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 207,
+     "ms": 173,
+     "action": "tool_completed",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "tomato",
+       "count": 2,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 208,
+     "ms": 179,
+     "action": "agent_activity",
+     "task": "cart",
+     "details": {
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "handoff",
+       "icon": "shopping-basket",
+       "site": "blinkit",
+       "subject": "tomato",
+       "count": 1,
+       "url": "https://blinkit.com/s/?q=tomato"
+      }
+     }
+    },
+    {
+     "seq": 209,
+     "ms": 179,
+     "action": "tool_started",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "butter",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 210,
+     "ms": 191,
+     "action": "tool_completed",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "butter",
+       "count": 2,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 211,
+     "ms": 191,
+     "action": "agent_activity",
+     "task": "cart",
+     "details": {
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "handoff",
+       "icon": "shopping-basket",
+       "site": "blinkit",
+       "subject": "butter",
+       "count": 1,
+       "url": "https://blinkit.com/s/?q=butter"
+      }
+     }
+    },
+    {
+     "seq": 212,
+     "ms": 191,
+     "action": "tool_started",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "cream",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 213,
+     "ms": 207,
+     "action": "tool_completed",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "cream",
+       "count": 2,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 214,
+     "ms": 207,
+     "action": "agent_activity",
+     "task": "cart",
+     "details": {
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "handoff",
+       "icon": "shopping-basket",
+       "site": "blinkit",
+       "subject": "cream",
+       "count": 1,
+       "url": "https://blinkit.com/s/?q=cream"
+      }
+     }
+    },
+    {
+     "seq": 215,
+     "ms": 223,
+     "action": "tool_started",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "ginger",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 216,
+     "ms": 235,
+     "action": "tool_completed",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "ginger",
+       "count": 2,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 217,
+     "ms": 239,
+     "action": "agent_activity",
+     "task": "cart",
+     "details": {
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "handoff",
+       "icon": "shopping-basket",
+       "site": "blinkit",
+       "subject": "ginger",
+       "count": 1,
+       "url": "https://blinkit.com/s/?q=ginger"
+      }
+     }
+    },
+    {
+     "seq": 218,
+     "ms": 239,
+     "action": "tool_started",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "garlic",
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 219,
+     "ms": 255,
+     "action": "tool_completed",
+     "task": "cart",
+     "details": {
+      "tool_id": "product_search",
+      "provider_mode": "offline",
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "search",
+       "icon": "shopping-cart",
+       "subject": "garlic",
+       "count": 2,
+       "mode": "offline"
+      }
+     }
+    },
+    {
+     "seq": 220,
+     "ms": 255,
+     "action": "agent_activity",
+     "task": "cart",
+     "details": {
+      "activity": {
+       "agent_id": "food_cart",
+       "verb": "handoff",
+       "icon": "shopping-basket",
+       "site": "blinkit",
+       "subject": "garlic",
+       "count": 1,
+       "url": "https://blinkit.com/s/?q=garlic"
+      }
+     }
+    },
+    {
+     "seq": 221,
+     "ms": 255,
+     "action": "task_executed",
+     "task": "cart",
+     "details": {}
+    },
+    {
+     "seq": 222,
+     "ms": 255,
+     "action": "task_state_changed",
+     "task": "cart",
+     "details": {
+      "from": "RUNNING",
+      "to": "COMPLETED"
+     }
+    },
+    {
+     "seq": 223,
+     "ms": 255,
+     "action": "task_state_changed",
+     "task": "review",
+     "details": {
+      "from": "PENDING",
+      "to": "READY"
+     }
+    },
+    {
+     "seq": 224,
+     "ms": 271,
+     "action": "task_start",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 225,
+     "ms": 271,
+     "action": "task_state_changed",
+     "task": "review",
+     "details": {
+      "from": "READY",
+      "to": "RUNNING"
+     }
+    },
+    {
+     "seq": 226,
+     "ms": 286,
+     "action": "agent_activity",
+     "task": "review",
+     "details": {
+      "activity": {
+       "agent_id": "food_review",
+       "verb": "compare",
+       "icon": "list-checks",
+       "subject": "5 priced item(s), estimated 195 INR",
+       "count": 5
+      }
+     }
+    },
+    {
+     "seq": 227,
+     "ms": 323,
+     "action": "approval_requested",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 228,
+     "ms": 323,
+     "action": "task_state_changed",
+     "task": "review",
+     "details": {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL"
+     }
+    },
+    {
+     "seq": 229,
+     "ms": 323,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 230,
+     "ms": 323,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 231,
+     "ms": 323,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 232,
+     "ms": 323,
+     "action": "artifact_created",
+     "task": "review",
+     "details": {}
+    },
+    {
+     "seq": 233,
+     "ms": 334,
+     "action": "run_released",
+     "task": null,
+     "details": {}
+    }
+   ]
+  }
+ ]
+}

@@ -13,6 +13,21 @@
       "creator_thumbnail",
       "creator_thumbnail_planner"
     ],
-    "tools": []
+    "tools": [],
+    "keywords": [
+      "video",
+      "script",
+      "youtube",
+      "thumbnail",
+      "outline",
+      "content",
+      "brief",
+      "episode",
+      "channel",
+      "podcast"
+    ],
+    "examples": [
+      "Outline and script a 5-minute video from my supplied brief and sources."
+    ]
   }
 }

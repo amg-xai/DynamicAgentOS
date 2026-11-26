@@ -27,7 +27,7 @@ agentos = "agentos.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-agentos = ["assets/*.ttf", "assets/*.txt", "assets/*.md"]
+agentos = ["assets/*.ttf", "assets/*.txt", "assets/*.md", "integrations/fixtures/*.json"]
 
 [tool.ruff]
 target-version = "py311"

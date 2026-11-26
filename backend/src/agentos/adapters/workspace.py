@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from agentos.domain.autonomy import RolePreference
 from agentos.domain.missions import StateConflict
 from agentos.domain.workspace import MemoryCreate, MemoryNote, WorkspaceSettings
 
@@ -68,7 +69,7 @@ class WorkspaceStore:
         with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in {0, 1, 2, 3}:
+            if version not in {0, 1, 2, 3, 4}:
                 raise RuntimeError("Unsupported workspace database version")
             if version == 0:
                 conn.execute("CREATE TABLE notes(id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
@@ -87,6 +88,12 @@ class WorkspaceStore:
                     "payload TEXT NOT NULL, digest TEXT NOT NULL)"
                 )
                 conn.execute("PRAGMA user_version = 3")
+            if version < 4:
+                conn.execute(
+                    "CREATE TABLE preferences (role_id TEXT NOT NULL, key TEXT NOT NULL, "
+                    "payload TEXT NOT NULL, PRIMARY KEY (role_id, key))"
+                )
+                conn.execute("PRAGMA user_version = 4")
 
     def execution_snapshot(
         self, mission_id: str, settings: WorkspaceSettings
@@ -158,6 +165,44 @@ class WorkspaceStore:
         with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.execute("INSERT INTO notes VALUES (?, ?)", (note.id, note.model_dump_json()))
         return note
+
+    # Per-role preferences (budget style, home entities, study hours). Values are bounded,
+    # user-visible and deletable; they are context for agents, never permission to act.
+
+    def set_preference(self, role_id: str, key: str, value: Any) -> RolePreference:
+        preference = RolePreference(
+            role_id=role_id, key=key, value=value, updated_at=datetime.now(UTC)
+        )
+        payload = preference.model_dump_json()
+        if len(payload) > 16_000:
+            raise StateConflict("Preference values are limited to 16 KB")
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO preferences(role_id, key, payload) VALUES (?, ?, ?)",
+                (role_id, key, payload),
+            )
+        return preference
+
+    def preferences(self, role_id: str | None = None) -> list[RolePreference]:
+        with closing(sqlite3.connect(self.path)) as conn:
+            rows = (
+                conn.execute(
+                    "SELECT payload FROM preferences WHERE role_id = ? ORDER BY key", (role_id,)
+                )
+                if role_id
+                else conn.execute("SELECT payload FROM preferences ORDER BY role_id, key")
+            ).fetchall()
+        return [RolePreference.model_validate_json(row[0]) for row in rows]
+
+    def delete_preference(self, role_id: str, key: str | None = None) -> int:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            if key is None:
+                cursor = conn.execute("DELETE FROM preferences WHERE role_id = ?", (role_id,))
+            else:
+                cursor = conn.execute(
+                    "DELETE FROM preferences WHERE role_id = ? AND key = ?", (role_id, key)
+                )
+            return cursor.rowcount
 
     def notes(self, query: str = "", limit: int = 20) -> list[MemoryNote]:
         # Bound corpus size; this is keyword matching, not semantic/vector retrieval.

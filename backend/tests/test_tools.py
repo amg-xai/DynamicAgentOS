@@ -5,6 +5,7 @@ import pytest
 from jsonschema import ValidationError
 
 from agentos.domain.agents import AgentDefinition, ExecutionContext, Permission
+from agentos.domain.autonomy import AutonomyTier
 from agentos.domain.governance import PermissionDenied, UserRole
 from agentos.domain.tools import ToolCallEvent, ToolDefinition
 from agentos.services.tools import ToolRegistry
@@ -48,6 +49,7 @@ def registry(
             description="d",
             permissions=permissions,
             high_impact=high_impact,
+            tier=AutonomyTier.APPROVAL if high_impact else AutonomyTier.AUTO,
             input_schema=OBJ,
             output_schema=OBJ,
         ),

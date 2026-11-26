@@ -29,7 +29,7 @@ from agentos.domain.tools import ToolCallEvent
 
 
 class SQLiteMissionRepository:
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -37,7 +37,7 @@ class SQLiteMissionRepository:
         with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, self.SCHEMA_VERSION):
+            if version not in (0, 1, 2, self.SCHEMA_VERSION):
                 raise RuntimeError(f"Unsupported database schema version: {version}")
             if version == 0:
                 connection.execute(
@@ -54,6 +54,8 @@ class SQLiteMissionRepository:
                 connection.execute("PRAGMA user_version = 1")
             if version < 2:
                 self._migrate_v2(connection)
+            if version < 3:
+                self._migrate_v3(connection)
 
     @staticmethod
     def _migrate_v2(connection: sqlite3.Connection) -> None:
@@ -73,6 +75,28 @@ class SQLiteMissionRepository:
         )
         connection.execute("CREATE INDEX approvals_by_mission ON approvals(mission_id, status)")
         connection.execute("PRAGMA user_version = 2")
+
+    @staticmethod
+    def _migrate_v3(connection: sqlite3.Connection) -> None:
+        """Staged external actions, standing missions, notifications, integration audit."""
+        connection.execute(
+            "CREATE TABLE action_approvals (id TEXT PRIMARY KEY, "
+            "mission_id TEXT NOT NULL REFERENCES missions(id), "
+            "status TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL)"
+        )
+        connection.execute("CREATE INDEX actions_by_status ON action_approvals(status, created_at)")
+        connection.execute(
+            "CREATE TABLE standing_missions (id TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+        )
+        connection.execute(
+            "CREATE TABLE notifications (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, "
+            "read INTEGER NOT NULL DEFAULT 0, payload TEXT NOT NULL)"
+        )
+        connection.execute(
+            "CREATE TABLE integration_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "payload TEXT NOT NULL)"
+        )
+        connection.execute("PRAGMA user_version = 3")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=5)
@@ -489,7 +513,15 @@ class SQLiteMissionRepository:
                         actor="local",
                         action=f"tool_{event.outcome}",
                         task_id=task.id,
-                        details={"tool_id": event.tool_id, "role": event.role},
+                        details={
+                            "tool_id": event.tool_id,
+                            "role": event.role,
+                            **event.model_dump(
+                                mode="json",
+                                include={"tier", "provider_mode", "latency_ms", "error_category"},
+                                exclude_none=True,
+                            ),
+                        },
                     )
                 ],
             )

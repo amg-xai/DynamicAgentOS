@@ -17,6 +17,23 @@
       "student_summary",
       "student_source_planner"
     ],
-    "tools": []
+    "tools": [],
+    "keywords": [
+      "study",
+      "notes",
+      "quiz",
+      "exam",
+      "revise",
+      "revision",
+      "chapter",
+      "syllabus",
+      "flashcards",
+      "lecture",
+      "homework",
+      "learn"
+    ],
+    "examples": [
+      "Turn my chapter notes into a summary, notes and a 5-question quiz."
+    ]
   }
 }

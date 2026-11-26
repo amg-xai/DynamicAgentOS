@@ -1,0 +1,9 @@
+{
+  "provider": "notify_webhook",
+  "label": "Scripted offline fixture. Nothing is sent.",
+  "operations": {
+    "send": [
+      {"response": {"delivered": false, "channel": "simulated"}}
+    ]
+  }
+}

@@ -231,6 +231,60 @@ Saved legacy graphs and demos remain supported. Mission decomposition is distinc
 from Focus's study-effort artifact; neither completion nor approval implies tests
 passed or exam readiness. Live calls stay gated; no migration or new engine is added.
 
+## Integration layer and autonomy tiers
+
+External services live in `backend/src/agentos/integrations/`, behind one provider
+contract (`base.py`) and one shared async HTTP client (`http.py`: timeouts, bounded
+retries with backoff, per-host minimum interval, small GET cache). Every provider has
+a scripted fixture in `integrations/fixtures/`. Agents never import providers; they
+reach them only as tools through `ToolRegistry`, which checks permissions and audits.
+
+**Modes** are configuration, never an agent decision: `offline` (default; fixtures,
+no network, no keys), `free` (free tiers or local services) and `live` (user keys).
+`AGENTOS_INTEGRATION_MODE` sets the default and `AGENTOS_<PROVIDER>_MODE` overrides it.
+Missing credentials, timeouts, quota errors or bad responses degrade to the last
+cached live result, then to the fixture. Results carry `provenance` (mode, source,
+degraded, notice) so "offline/cached" is always visible. Integration calls are
+recorded (provider, operation, mode, source, outcome, latency, error category).
+Credentials come only from environment variables; errors carry categories, never
+bodies, URLs with queries or headers; `httpx` request logging is silenced.
+
+**Autonomy tiers** are a property of each `ToolDefinition` and enforced in code:
+
+| Tier | Permission | Behaviour |
+| --- | --- | --- |
+| `auto` | READ | Runs after permission/schema checks; audited. |
+| `auto_notify` | WRITE (inside AgentOS) | Runs, then posts an inbox notification. |
+| `approval` | EXECUTE / DESTRUCTIVE / anything external | Never runs through `execute`. |
+
+Approval-tier calls are `stage`d: the exact tool, agent, mission, task and inputs are
+stored as an `ActionApproval` with a SHA-256 digest (mission schema v3,
+`action_approvals`). A human approves with that digest and `confirm=true`. The action
+ledger then atomically claims the APPROVED record (compare-and-set to EXECUTING),
+re-verifies the stored evidence digest, dispatches once and records EXECUTED or
+FAILED. Denied, pending, tampered or already executed actions cannot dispatch. In
+offline mode an approved external action calls the fixture: nothing is sent, and the
+result says `simulated`. The Developer `git`/`terminal` tools keep their existing
+scratch-only `auto` behaviour.
+
+**Standing missions** (`services/standing.py`) are interval, daily or event triggers.
+Each firing asks a role launcher to create a normal planned mission and run it through
+the same orchestrator, so tiers and approvals apply unchanged. Each run has a budget
+(tool calls and runtime enforced; tokens counted only where a provider reports usage)
+and per-mission and global kill switches. A killed run keeps its run claim, so the
+existing `recover` acknowledgement is required before retrying. Event triggers can
+come from `POST /hooks/standing/{id}` signed with HMAC-SHA256 over
+`<timestamp>.<body>` (`AGENTOS_WEBHOOK_SECRET`; 5-minute replay window), which lets n8n
+call AgentOS without AgentOS depending on n8n. Event data is passed to the launcher
+only as `untrusted_data`, never as a new goal. Roles opt in by registering a launcher.
+
+**Routing** (`services/routing.py`) maps a free-text goal to a role using `keywords`
+declared in role manifests. No match or a tie is rejected with the supported roles.
+**Preferences** per role live in the workspace (memory) database v4 and can be listed
+and deleted. The legacy chat layer (`adapters/dynamic_tools.py`) predates this design
+and still dispatches its own tools outside `ToolRegistry`; its browser cart automation
+and custom shell watchers are disabled unless explicitly enabled.
+
 ## Desktop lifecycle
 
 The Electron main process spawns the selected Python environment directly and

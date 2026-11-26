@@ -17,6 +17,24 @@
       "filesystem",
       "git",
       "terminal"
+    ],
+    "keywords": [
+      "bug",
+      "fix",
+      "code",
+      "test",
+      "tests",
+      "failing",
+      "patch",
+      "refactor",
+      "repository",
+      "function",
+      "stack trace",
+      "exception",
+      "calculator"
+    ],
+    "examples": [
+      "Fix incorrect addition in the bundled Calculator sample. Preserve all test assertions."
     ]
   }
 }

@@ -7,17 +7,19 @@ from pydantic import ValidationError
 
 from agentos.domain.agents import AgentDefinition, AgentManifest
 from agentos.domain.roles import RoleManifest, RolePackage
+from agentos.integrations.catalog import INTEGRATION_TOOL_IDS
 from agentos.services.registry import AgentRegistry, RegistryError
 
 # Discovery metadata only; executable adapters and permission checks come later.
 LOCAL_TOOL_IDS = frozenset({"filesystem", "terminal", "git"})
+KNOWN_TOOL_IDS = LOCAL_TOOL_IDS | INTEGRATION_TOOL_IDS
 
 
 class ManifestError(ValueError):
     """A manifest cannot be loaded."""
 
 
-def load_registry(root: Path, known_tools: frozenset[str] = LOCAL_TOOL_IDS) -> AgentRegistry:
+def load_registry(root: Path, known_tools: frozenset[str] = KNOWN_TOOL_IDS) -> AgentRegistry:
     files = sorted(root.glob("**/*.json"))
     if not files:
         raise ManifestError(f"No JSON manifests found in {root}")

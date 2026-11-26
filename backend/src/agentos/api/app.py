@@ -1,7 +1,10 @@
 """Local discovery and mission API. Remote access is not supported."""
 
+import asyncio
+import contextlib
 import os
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -11,6 +14,7 @@ from jsonschema.exceptions import ValidationError as SchemaValidationError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agentos.adapters.artifacts import ArtifactStore
+from agentos.adapters.autonomy_store import SQLiteAutonomyStore
 from agentos.adapters.creator import CREATOR_DEMO_GOAL, CreatorDemoGenerator, CreatorExecutor
 from agentos.adapters.demo import (
     DEMO_GOAL,
@@ -36,8 +40,10 @@ from agentos.adapters.provider import ModelSettings, ProviderFailure, ResponsesE
 from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.workspace import WorkspaceStore
+from agentos.api.autonomy import autonomy_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
+from agentos.domain.autonomy import IntegrationMode
 from agentos.domain.base import Identifier
 from agentos.domain.governance import (
     Approval,
@@ -73,7 +79,9 @@ from agentos.domain.workspace import (
     StudentMissionCreate,
     WorkspaceSettings,
 )
+from agentos.integrations.catalog import Integrations
 from agentos.services.approvals import ApprovalService
+from agentos.services.budgets import BudgetGuard
 from agentos.services.creator import creator_mission, has_sources
 from agentos.services.creator_planning import (
     CreatorPlanner,
@@ -97,6 +105,7 @@ from agentos.services.planning import (
 )
 from agentos.services.registry import AgentRegistry
 from agentos.services.revisions import PatchRevisionService
+from agentos.services.standing import StandingMissionService
 from agentos.services.student import has_study_plan, student_mission
 from agentos.services.student_planning import (
     StudentPlanner,
@@ -192,8 +201,26 @@ def create_app(
             model = create_model_executor(settings)
     bindings = executors or ExecutorRegistry()
     generator: StructuredGenerator | None = DemoGenerator() if demo_root is not None else model
+    # One tool registry for every role: tiers, budgets, action ledger and audit.
+    autonomy_store = SQLiteAutonomyStore(repository.path)
+    budgets = BudgetGuard()
+    integrations = Integrations(
+        autonomy_store.record_integration,
+        mode=IntegrationMode.OFFLINE if demo_root is not None else None,
+    )
+    tools = ToolRegistry(
+        repository.record_tool_event,
+        ledger=autonomy_store,
+        action_audit=autonomy_store.record_action_event,
+        notifier=autonomy_store,
+        budgets=budgets,
+        mode_of=integrations.mode_of_tool,
+    )
+    integrations.register(tools, autonomy_store)
+    standing_missions = StandingMissionService(
+        autonomy_store, budgets, known_roles=lambda: {item.id for item in catalog.roles()}
+    )
     if executors is None and workspace is not None and generator is not None:
-        tools = ToolRegistry(repository.record_tool_event)
         register_local_tools(
             tools, LocalWorkspaceTools(workspace, memory, repository.path.parent / "scratch")
         )
@@ -458,7 +485,24 @@ def create_app(
     revisions = PatchRevisionService(
         catalog, repository, bindings, storage, demo=demo_root is not None
     )
-    app = FastAPI(title="AgentOS", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        scheduler = None
+        if os.environ.get("AGENTOS_SCHEDULER", "1") != "0":
+            scheduler = asyncio.create_task(standing_missions.run_forever())
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await scheduler
+
+    app = FastAPI(title="AgentOS", version="0.1.0", lifespan=lifespan)
+    app.state.tools = tools
+    app.state.standing_missions = standing_missions
+    app.state.autonomy_store = autonomy_store
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"]
     )
@@ -1091,6 +1135,18 @@ def create_app(
             media_type=artifact.media_type,
             headers={"Content-Disposition": f'{disposition}; filename="{artifact.name}"'},
         )
+
+    app.include_router(
+        autonomy_router(
+            role=role,
+            registry=catalog,
+            tools=tools,
+            store=autonomy_store,
+            memory=memory,
+            standing=standing_missions,
+            integrations=integrations,
+        )
+    )
 
     assets = frontend_root or Path("frontend/dist")
     if assets.is_dir():

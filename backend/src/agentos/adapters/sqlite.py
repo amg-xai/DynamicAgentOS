@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from agentos.domain.activity import Activity
+from agentos.domain.agents import ExecutionContext
 from agentos.domain.artifacts import Artifact
 from agentos.domain.governance import (
     Approval,
@@ -531,10 +533,51 @@ class SQLiteMissionRepository:
                             "role": event.role,
                             **event.model_dump(
                                 mode="json",
-                                include={"tier", "provider_mode", "latency_ms", "error_category"},
+                                include={
+                                    "tier",
+                                    "provider_mode",
+                                    "latency_ms",
+                                    "error_category",
+                                    "activity",
+                                },
                                 exclude_none=True,
                             ),
                         },
+                    )
+                ],
+            )
+
+    def record_agent_activity(self, context: ExecutionContext, activity: Activity) -> None:
+        """An agent's own step, logged only while it owns a running task (fail closed)."""
+        if context.run_token is None:
+            raise StateConflict("Activity requires an execution claim")
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._check_claim(connection, context.mission_id, context.run_token)
+            row = connection.execute(
+                "SELECT payload FROM missions WHERE id = ?", (context.mission_id,)
+            ).fetchone()
+            if row is None:
+                raise MissionNotFound("Mission not found")
+            mission = Mission.model_validate_json(row[0])
+            task = next((task for task in mission.tasks if task.id == context.task_id), None)
+            if (
+                context.workspace_id != mission.workspace_id
+                or task is None
+                or task.status != TaskStatus.RUNNING
+                or task.agent_id != activity.agent_id
+            ):
+                raise StateConflict("Activity scope does not match the agent's running task")
+            self._append_events(
+                connection,
+                mission.id,
+                [
+                    NewEvent(
+                        timestamp=datetime.now(UTC),
+                        actor="local",
+                        action="agent_activity",
+                        task_id=task.id,
+                        details={"activity": activity.model_dump(mode="json", exclude_none=True)},
                     )
                 ],
             )

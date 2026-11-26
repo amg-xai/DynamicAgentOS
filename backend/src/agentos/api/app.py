@@ -53,6 +53,7 @@ from agentos.api.home import allowlist as home_allowlist
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.api.shopping import ShoppingLauncher, shopping_router
+from agentos.api.stream import mission_stream
 from agentos.api.trip import trip_router
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
@@ -234,6 +235,7 @@ def create_app(
         notifier=autonomy_store,
         budgets=budgets,
         mode_of=integrations.mode_of_tool,
+        activity_audit=repository.record_agent_activity,
     )
     integrations.register(tools, autonomy_store)
     tools.register(PRICE_HISTORY, PriceHistoryTool(repository))
@@ -1193,6 +1195,37 @@ def create_app(
         limit: int = Query(default=100, ge=1, le=1000),
     ) -> list[MissionEvent]:
         return repository.events(mission_id, after, limit)
+
+    @app.get("/missions/{mission_id}/stream")
+    async def mission_event_stream(
+        mission_id: str,
+        request: Request,
+        after: int = Query(default=0, ge=0),
+        last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    ) -> StreamingResponse:
+        """Live event log (Server-Sent Events); resumes from Last-Event-ID."""
+        repository.get(mission_id)  # 404 before the stream opens
+        if last_event_id is not None and last_event_id.isdigit():
+            after = max(after, int(last_event_id))
+
+        async def load_events(cursor: int, limit: int) -> list[MissionEvent]:
+            return await asyncio.to_thread(repository.events, mission_id, cursor, limit)
+
+        async def load_state() -> tuple[MissionStatus, bool]:
+            mission = await asyncio.to_thread(repository.get, mission_id)
+            claim = await asyncio.to_thread(repository.claim, mission_id)
+            return mission.status, claim is not None
+
+        return StreamingResponse(
+            mission_stream(
+                after=after,
+                load_events=load_events,
+                load_state=load_state,
+                disconnected=request.is_disconnected,
+            ),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     @app.post("/missions/{mission_id}/tasks/{task_id}/actions")
     def task_action(mission_id: str, task_id: str, request: TaskActionRequest) -> Mission:

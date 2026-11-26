@@ -13,7 +13,9 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from jsonschema import Draft202012Validator
+from pydantic import ValidationError
 
+from agentos.domain.activity import Activity
 from agentos.domain.agents import AgentDefinition, ExecutionContext, Permission
 from agentos.domain.autonomy import (
     ActionApproval,
@@ -67,6 +69,7 @@ class ToolRegistry:
         notifier: Notifier | None = None,
         budgets: BudgetGuard | None = None,
         mode_of: Callable[[str], IntegrationMode | None] | None = None,
+        activity_audit: Callable[[ExecutionContext, Activity], None] | None = None,
     ) -> None:
         self._tools: dict[str, tuple[ToolDefinition, ToolExecutor]] = {}
         self._audit = audit
@@ -77,6 +80,7 @@ class ToolRegistry:
         self._notifier = notifier
         self._budgets = budgets
         self._mode_of = mode_of or (lambda tool_id: None)
+        self._activity_audit = activity_audit
 
     def register(self, definition: ToolDefinition, executor: ToolExecutor) -> None:
         if definition.id in self._tools:
@@ -119,6 +123,7 @@ class ToolRegistry:
         *,
         started: float | None = None,
         error: Exception | None = None,
+        activity: Activity | None = None,
     ) -> ToolCallEvent:
         return ToolCallEvent(
             timestamp=datetime.now(UTC),
@@ -130,7 +135,45 @@ class ToolRegistry:
             provider_mode=self._mode_of(tool_id),
             latency_ms=None if started is None else int((time.monotonic() - started) * 1000),
             error_category=None if error is None else type(error).__name__[:80],
+            activity=activity,
         )
+
+    def _activity(
+        self,
+        definition: ToolDefinition,
+        agent: AgentDefinition,
+        inputs: dict[str, Any],
+        outputs: dict[str, Any] | None = None,
+    ) -> Activity | None:
+        """Display line built from the real call. Never allowed to break the call itself."""
+        spec = definition.activity
+        if spec is None:
+            return None
+        try:
+            return Activity(
+                agent_id=agent.id,
+                verb=spec.verb,
+                icon=spec.icon,
+                subject=spec.subject(inputs),
+                count=spec.count(outputs),
+                mode=self._mode_of(definition.id),
+            )
+        except (ValidationError, ValueError, TypeError):
+            return None
+
+    def record_activity(
+        self, agent: AgentDefinition, context: ExecutionContext, activity: Activity
+    ) -> None:
+        """An agent reports a step between tool calls (e.g. "comparing 6 options").
+
+        It may only speak for itself, and only while it owns a running task; the
+        repository enforces the run claim exactly as it does for tool audits.
+        """
+        if activity.agent_id != agent.id:
+            raise PermissionDenied("An agent can only report its own activity")
+        if self._activity_audit is None:
+            return
+        self._activity_audit(context, activity)
 
     # ------------------------------------------------------------------ auto tiers
 
@@ -179,10 +222,29 @@ class ToolRegistry:
         Draft202012Validator(definition.input_schema).validate(inputs)
         if self._budgets is not None:
             self._budgets.charge_tool_call(context.mission_id)
-        self._audit(self._event(definition, tool_id, role, context, "started"))
+        self._audit(
+            self._event(
+                definition,
+                tool_id,
+                role,
+                context,
+                "started",
+                activity=self._activity(definition, agent, inputs),
+            )
+        )
         output = await executor.execute(inputs, context)
         Draft202012Validator(definition.output_schema).validate(output)
-        self._audit(self._event(definition, tool_id, role, context, "completed", started=started))
+        self._audit(
+            self._event(
+                definition,
+                tool_id,
+                role,
+                context,
+                "completed",
+                started=started,
+                activity=self._activity(definition, agent, inputs, output),
+            )
+        )
         if (
             definition.tier == AutonomyTier.AUTO_NOTIFY
             and self._notifier is not None

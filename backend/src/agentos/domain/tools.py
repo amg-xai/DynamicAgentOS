@@ -5,6 +5,7 @@ from typing import Any, Literal, Protocol, Self
 
 from pydantic import Field, field_validator, model_validator
 
+from agentos.domain.activity import Activity, ToolActivitySpec
 from agentos.domain.agents import ExecutionContext, Permission, validate_schema
 from agentos.domain.autonomy import AutonomyTier, IntegrationMode
 from agentos.domain.base import Definition, Identifier, Text
@@ -19,6 +20,8 @@ class ToolDefinition(Definition):
     tier: AutonomyTier = AutonomyTier.AUTO
     input_schema: dict[str, Any]
     output_schema: dict[str, Any]
+    # Display only: how calls appear in the live activity feed.
+    activity: ToolActivitySpec | None = None
 
     _schemas = field_validator("input_schema", "output_schema")(validate_schema)
 
@@ -52,3 +55,4 @@ class ToolCallEvent(Definition):
     provider_mode: IntegrationMode | None = None
     latency_ms: int | None = Field(default=None, ge=0)
     error_category: str | None = Field(default=None, max_length=80)
+    activity: Activity | None = None

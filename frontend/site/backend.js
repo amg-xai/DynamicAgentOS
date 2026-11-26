@@ -97,6 +97,11 @@
     return element;
   }
 
+  // Icon + label without HTML parsing: model and user text must never become markup.
+  function setTag(element, icon, text) {
+    element.replaceChildren(node('i', '', icon), document.createTextNode(` ${text}`));
+  }
+
   async function request(path, options = {}) {
     const response = await fetch(path, { ...options, headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers } });
     const type = response.headers.get('content-type') || '';
@@ -305,7 +310,7 @@
       const card = node('div', 'trace-card trace-card-thought');
       const head = node('div', 'trace-card-head');
       const tag = node('span', 'trace-card-tag');
-      tag.innerHTML = `<i>🧠</i> STEP ${String(step).padStart(2, '0')} · MODEL REASONING`;
+      setTag(tag, '🧠', `STEP ${String(step).padStart(2, '0')} · MODEL REASONING`);
       const status = node('span', 'trace-card-status info', 'THINKING');
       head.append(tag, status);
       const body = node('div', 'trace-card-body', event.text || event.detail || '');
@@ -323,12 +328,12 @@
       card.dataset.toolCall = `${event.tool}_${step}`;
       const head = node('div', 'trace-card-head');
       const tag = node('span', 'trace-card-tag');
-      tag.innerHTML = `<i>⚙</i> STEP ${String(step).padStart(2, '0')} · TOOL CALL`;
+      setTag(tag, '⚙', `STEP ${String(step).padStart(2, '0')} · TOOL CALL`);
       const status = node('span', 'trace-card-status running', 'EXECUTING ⏳');
       head.append(tag, status);
       const body = node('div', 'trace-card-body');
       const title = node('div', 'trace-tool-title');
-      title.innerHTML = `Action: <code>${event.tool}</code>`;
+      title.replaceChildren(document.createTextNode('Action: '), node('code', '', event.tool));
       body.append(title);
 
       if (event.args && typeof event.args === 'object' && Object.keys(event.args).length) {
@@ -367,7 +372,7 @@
       const card = node('div', 'trace-card trace-card-result');
       const head = node('div', 'trace-card-head');
       const tag = node('span', 'trace-card-tag');
-      tag.innerHTML = `<i>✅</i> STEP ${String(step).padStart(2, '0')} · RESULT (${event.tool})`;
+      setTag(tag, '✅', `STEP ${String(step).padStart(2, '0')} · RESULT (${event.tool})`);
       const status = node('span', 'trace-card-status done', 'SUCCESS');
       head.append(tag, status);
       const body = node('div', 'trace-card-body');
@@ -384,7 +389,7 @@
       const card = node('div', 'trace-card trace-card-approval');
       const head = node('div', 'trace-card-head');
       const tag = node('span', 'trace-card-tag');
-      tag.innerHTML = `<i>⚠️</i> STEP ${String(step).padStart(2, '0')} · RISK ASSESSMENT`;
+      setTag(tag, '⚠️', `STEP ${String(step).padStart(2, '0')} · RISK ASSESSMENT`);
       const status = node('span', 'trace-card-status running', (event.risk || 'NOTICE').toUpperCase());
       head.append(tag, status);
       const body = node('div', 'trace-card-body', `Tool: ${event.tool} · Reason: ${event.reason || 'Requires operator awareness.'}`);
@@ -568,14 +573,19 @@
     return { valid: true };
   }
 
-  function showDishError(invalidItem, customDesc) {
+  function showDishError(invalidItem, meal) {
     if (!ui.dishErrorModal) {
       alert(`Invalid Dish: ${invalidItem}`);
       return;
     }
     if (ui.dishErrorItem) ui.dishErrorItem.textContent = invalidItem ? `"${invalidItem}"` : 'Input';
     if (ui.dishErrorDesc) {
-      ui.dishErrorDesc.innerHTML = customDesc || `The entered item <strong class="dish-error-highlight">"${invalidItem}"</strong> does not match any known edible food dish! Please check your spelling or enter a real dish.`;
+      const item = node('strong', 'dish-error-highlight', `"${invalidItem}"`);
+      ui.dishErrorDesc.replaceChildren(
+        ...(meal ? [document.createTextNode('In '), node('strong', '', meal), document.createTextNode(', ')] : [document.createTextNode('The entered item ')]),
+        item,
+        document.createTextNode(' does not match any known edible food dish. Please check the spelling or enter a real dish.'),
+      );
     }
     ui.dishErrorModal.hidden = false;
     ui.dishErrorModal.style.display = 'flex';
@@ -609,13 +619,13 @@
     }
     if (isGrocery) {
       ui.send.disabled = false;
-      ui.send.innerHTML = '⚡ ORDER ON BLINKIT 🛒 ➔';
+      ui.send.textContent = 'PLAN MEALS ↗';
       if (ui.groceryBreakfast) {
         setTimeout(() => ui.groceryBreakfast.focus(), 80);
       }
     } else {
       ui.send.disabled = !connected || busy;
-      ui.send.innerHTML = 'SEND ↗';
+      ui.send.textContent = 'SEND ↗';
     }
   }
 
@@ -728,18 +738,18 @@
       // If grocery request, render prominent 3D Blinkit Cart link card
       if (ui.role.value === 'grocery_chef' || reply.toLowerCase().includes('blinkit') || message.toLowerCase().includes('blinkit')) {
         const cartCard = node('div', 'blinkit-chat-action-card');
-        cartCard.innerHTML = `
-          <div class="cart-card-header">
-            <span class="cart-card-icon">🛒</span>
-            <div class="cart-card-meta">
-              <strong>Blinkit Cart Drawer Ready</strong>
-              <small>Google Chrome has launched with your cart drawer open and visible without login.</small>
-            </div>
-          </div>
-          <a href="https://blinkit.com/cart" target="_blank" rel="noopener noreferrer" class="blinkit-direct-link-btn">
-            ⚡ OPEN BLINKIT IN NEW TAB ↗
-          </a>
-        `;
+        const header = node('div', 'cart-card-header');
+        const meta = node('div', 'cart-card-meta');
+        meta.append(
+          node('strong', '', 'Open Blinkit yourself'),
+          node('small', '', "AgentOS does not drive your browser or fill carts: Blinkit's terms prohibit robots. Add the items and check out yourself."),
+        );
+        header.append(node('span', 'cart-card-icon', '🛒'), meta);
+        const link = node('a', 'blinkit-direct-link-btn', '⚡ OPEN BLINKIT IN NEW TAB ↗');
+        link.href = 'https://blinkit.com/';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        cartCard.append(header, link);
         if (output && output.parentElement) {
           output.parentElement.append(cartCard);
         }
@@ -764,10 +774,10 @@
       busy = false;
       if (ui.role.value === 'grocery_chef') {
         ui.send.disabled = false;
-        ui.send.innerHTML = '⚡ ORDER ON BLINKIT 🛒 ➔';
+        ui.send.textContent = 'PLAN MEALS ↗';
       } else {
         ui.send.disabled = !connected;
-        ui.send.innerHTML = 'SEND ↗';
+        ui.send.textContent = 'SEND ↗';
       }
     }
   }
@@ -853,21 +863,21 @@
       if (b) {
         const valB = validateEdibleDish('Breakfast', b);
         if (!valB.valid) {
-          showDishError(valB.invalidItem, `In <strong>Breakfast</strong>, "${valB.invalidItem}" does not match any known edible food dish! Please enter a real edible dish.`);
+          showDishError(valB.invalidItem, 'Breakfast');
           return;
         }
       }
       if (l) {
         const valL = validateEdibleDish('Lunch', l);
         if (!valL.valid) {
-          showDishError(valL.invalidItem, `In <strong>Lunch</strong>, "${valL.invalidItem}" does not match any known edible food dish! Please enter a real edible dish.`);
+          showDishError(valL.invalidItem, 'Lunch');
           return;
         }
       }
       if (d) {
         const valD = validateEdibleDish('Dinner', d);
         if (!valD.valid) {
-          showDishError(valD.invalidItem, `In <strong>Dinner</strong>, "${valD.invalidItem}" does not match any known edible food dish! Please enter a real edible dish.`);
+          showDishError(valD.invalidItem, 'Dinner');
           return;
         }
       }
@@ -881,7 +891,7 @@
       console.log('[AgentOS] Sending grocery prompt to AI agent:', prompt);
       setStatus('Sending dishes to Groq & opening Chromium Blinkit cart...');
       ui.send.disabled = true;
-      ui.send.innerHTML = '⚡ PREPARING BLINKIT CART... ⏳';
+      ui.send.textContent = 'PLANNING… ⏳';
       void sendMessage(prompt);
     } else {
       const val = (ui.prompt?.value || '').trim();

@@ -23,6 +23,12 @@ describe("live activity feed", () => {
     expect(pushFeed(feed, ev("task_created"), 0, false)).toBe(feed);
   });
 
+  it("orders by event time even when history arrives out of order", () => {
+    let feed: FeedItem[] = [];
+    for (const at of [300, 100, 500, 200]) feed = pushFeed(feed, ev("task_state_changed", { to: "RUNNING" }), at, false);
+    expect(feed.map((f) => f.at)).toEqual([500, 300, 200, 100]);
+  });
+
   it("sound cues only for tool calls, results and approvals", () => {
     expect(cueOf("tool_started", {})).toBe("tool");
     expect(cueOf("task_state_changed", { to: "COMPLETED" })).toBe("done");

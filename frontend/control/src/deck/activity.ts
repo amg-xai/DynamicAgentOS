@@ -53,7 +53,11 @@ let nextId = 1;
 export function pushFeed(feed: FeedItem[], event: DeckEvent, at: number, demo: boolean): FeedItem[] {
   const line = feedLine(event);
   if (!line) return feed;
-  return [{ id: nextId++, at, agentId: event.agentId, demo, ...line }, ...feed].slice(0, FEED_LIMIT);
+  // Newest first by event time: history from several missions loads out of order.
+  const item = { id: nextId++, at, agentId: event.agentId, demo, ...line };
+  const index = feed.findIndex((f) => f.at <= at);
+  const next = index < 0 ? [...feed, item] : [...feed.slice(0, index), item, ...feed.slice(index)];
+  return next.slice(0, FEED_LIMIT);
 }
 
 export const FILTERS: { id: "all" | FeedKind; label: string }[] = [

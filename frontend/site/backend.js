@@ -18,17 +18,6 @@
     feedMetaTools: $('feed-meta-tools'), feedMetaSteps: $('feed-meta-steps'), feedMetaRole: $('feed-meta-role'),
     // Smart suggestions elements
     suggChipsWrap: $('sugg-chips-wrap'), suggRolePill: $('sugg-role-pill'), suggRefreshBtn: $('sugg-refresh-btn'),
-    // 3-Input Meal Planner elements
-    groceryWrap: $('grocery-inputs-wrap'),
-    groceryBreakfast: $('grocery-breakfast'),
-    groceryLunch: $('grocery-lunch'),
-    groceryDinner: $('grocery-dinner'),
-    // Dish validation error modal
-    dishErrorModal: $('dish-error-modal'),
-    dishErrorItem: $('dish-error-item'),
-    dishErrorDesc: $('dish-error-desc'),
-    dishErrorClose: $('dish-error-close'),
-    dishErrorBackdrop: $('dish-error-backdrop')
   };
 
   let connected = window.location.protocol.startsWith('http');
@@ -71,16 +60,7 @@
       { icon: "🧪", title: "Syntax & Schema Validation", prompt: "Execute syntax verification and schema validation across all Python files in the workspace." },
       { icon: "📊", title: "Performance Audit", prompt: "Review API response handlers and suggest latency optimizations and caching strategies." }
     ],
-    grocery_chef: [
-      { icon: "🍳", title: "Daily Desi Meals", prompt: "Breakfast: Poha, Lunch: Dal Tadka with Steamed Rice, Dinner: Moong Dal Khichdi and Curd. Calculate all ingredients and add them to my Blinkit cart." },
-      { icon: "🧀", title: "North Indian Feast", prompt: "Breakfast: Aloo Paratha with Curd, Lunch: Paneer Butter Masala with Roti, Dinner: Matar Paneer and Chapati. Calculate all ingredients and add them to my Blinkit cart." },
-      { icon: "💪", title: "High-Protein Fitness Meals", prompt: "Breakfast: Bread Omelette, Lunch: Rajma Chawal with Salad, Dinner: Paneer Bhurji with Roti. Calculate all ingredients and add them to my Blinkit cart." },
-      { icon: "🥥", title: "South Indian Special", prompt: "Breakfast: Idli Sambar, Lunch: Veg Pulao with Raita, Dinner: Dal Rice & Papad. Calculate all ingredients and add them to my Blinkit cart." },
-      { icon: "🥣", title: "Light & Healthy Diet", prompt: "Breakfast: Oats with Milk & Banana, Lunch: Mix Veg with Roti, Dinner: Moong Dal Khichdi. Calculate all ingredients and add them to my Blinkit cart." },
-      { icon: "🥘", title: "Weekend Family Feast", prompt: "Breakfast: Chole Bhature, Lunch: Shahi Paneer with Naan & Jeera Rice, Dinner: Palak Paneer with Roti. Calculate all ingredients and add them to my Blinkit cart." }
-    ],
     auto: [
-      { icon: "🛒", title: "Meals to Blinkit Cart", prompt: "Breakfast: Poha, Lunch: Paneer Butter Masala with Roti, Dinner: Dal Khichdi. Calculate ingredients and open Blinkit to add to cart." },
       { icon: "🧮", title: "Open Calculator", prompt: "open calculator in my windows" },
       { icon: "📝", title: "Open Notepad", prompt: "open notepad" },
       { icon: "🚀", title: "Build Student Management System", prompt: "Build a complete Student Management System in D:\\StudentManagementSystem using Flask, SQLite database, and clean HTML/CSS Bootstrap UI." },
@@ -161,11 +141,7 @@
       ui.led.classList.remove('online');
       setStatus('Open this site through your running backend at /app/ to use live features.', true);
     }
-    if (ui.role.value === 'grocery_chef') {
-      ui.send.disabled = busy;
-    } else {
-      ui.send.disabled = !connected || busy;
-    }
+    ui.send.disabled = !connected || busy;
     if (results[1].status === 'fulfilled') {
       const overview = results[1].value;
       ui.missions.textContent = overview.total_missions ?? '—';
@@ -440,193 +416,18 @@
       chip.textContent = labelText;
       chip.title = promptText;
       chip.addEventListener('click', () => {
-        const isGroceryPrompt = /breakfast|lunch|dinner|blinkit|grocery|groceries|poha|paratha|khichdi|chawal|paneer|curry/i.test(promptText);
-        if (isGroceryPrompt && ui.role.value !== 'grocery_chef') {
-          ui.role.value = 'grocery_chef';
-          updateRoleUI();
-          if (ui.feedMetaRole) ui.feedMetaRole.textContent = 'GROCERY & BLINKIT CHEF';
-        }
-
-        if (ui.role.value === 'grocery_chef') {
-          const bMatch = promptText.match(/Breakfast:\s*(.+?)(?=,\s*Lunch:|$|;)/i);
-          const lMatch = promptText.match(/Lunch:\s*(.+?)(?=,\s*Dinner:|$|;)/i);
-          const dMatch = promptText.match(/Dinner:\s*(.+?)(?=\.|\s*Calculate|$|;)/i);
-          if (bMatch && ui.groceryBreakfast) ui.groceryBreakfast.value = bMatch[1].trim();
-          if (lMatch && ui.groceryLunch) ui.groceryLunch.value = lMatch[1].trim();
-          if (dMatch && ui.groceryDinner) ui.groceryDinner.value = dMatch[1].trim();
-          if (!bMatch && !lMatch && !dMatch && ui.groceryBreakfast) {
-            ui.groceryBreakfast.value = promptText;
-          }
-          [ui.groceryBreakfast, ui.groceryLunch, ui.groceryDinner].forEach(inp => {
-            if (inp && inp.value) {
-              inp.style.borderColor = '#28c946';
-              inp.style.backgroundColor = 'rgba(12, 131, 31, 0.22)';
-              setTimeout(() => { inp.style.borderColor = ''; inp.style.backgroundColor = ''; }, 650);
-            }
-          });
-          if (ui.groceryBreakfast) ui.groceryBreakfast.focus();
-        } else {
-          ui.prompt.value = promptText;
-          ui.prompt.focus();
-          ui.prompt.style.borderColor = 'var(--orange)';
-          setTimeout(() => { ui.prompt.style.borderColor = ''; }, 600);
-        }
+        ui.prompt.value = promptText;
+        ui.prompt.focus();
+        ui.prompt.style.borderColor = 'var(--orange)';
+        setTimeout(() => { ui.prompt.style.borderColor = ''; }, 600);
       });
       ui.suggChipsWrap.append(chip);
     });
   }
 
-  // ==================== FOOD EDIBILITY VALIDATION ENGINE ====================
-  const NON_FOOD_KEYWORDS = new Set([
-    'car', 'cars', 'bike', 'motorcycle', 'scooter', 'cycle', 'bus', 'truck', 'plane', 'aeroplane', 'train',
-    'mobile', 'phone', 'smartphone', 'laptop', 'computer', 'pc', 'monitor', 'keyboard', 'mouse', 'cpu', 'gpu',
-    'tv', 'television', 'charger', 'cable', 'wire', 'battery', 'screen', 'camera', 'headphone', 'headphones',
-    'table', 'chair', 'bed', 'sofa', 'almirah', 'cupboard', 'desk', 'fan', 'light', 'bulb', 'tube', 'door', 'window',
-    'wall', 'floor', 'roof', 'mirror', 'curtain', 'carpet', 'lock', 'key',
-    'pen', 'pencil', 'paper', 'book', 'notebook', 'eraser', 'sharpener', 'bag', 'backpack', 'wallet', 'purse',
-    'knife', 'scissors', 'hammer', 'nail', 'screw', 'tape', 'glue',
-    'iron', 'steel', 'plastic', 'wood', 'stone', 'rock', 'brick', 'cement', 'sand', 'mud', 'dirt', 'dust', 'glass',
-    'cloth', 'clothes', 'clothing', 'shirt', 'tshirt', 'pant', 'pants', 'jeans', 'shoes', 'shoe', 'socks', 'jacket',
-    'hat', 'cap', 'leather', 'rubber',
-    'soap', 'detergent', 'shampoo', 'conditioner', 'perfume', 'deodorant', 'petrol', 'diesel', 'kerosene', 'paint',
-    'poison', 'acid', 'chemical', 'medicine', 'medicines', 'tablet', 'tablets', 'pill', 'pills', 'injection',
-    'house', 'building', 'room', 'road', 'street', 'bridge',
-    'code', 'coding', 'program', 'software', 'hardware', 'bug', 'error', 'script', 'server', 'database', 'terminal',
-    'python', 'javascript', 'html', 'css', 'git', 'github', 'file', 'files', 'folder', 'virus', 'trojan'
-  ]);
-
-  const FOOD_TERMS_REGEX = new RegExp(
-    '\\b(' + [
-      'poha', 'upma', 'idli', 'dosa', 'vada', 'paratha', 'parantha', 'roti', 'chapati', 'phulka', 'naan', 'kulcha',
-      'puri', 'poori', 'bhature', 'bhatura', 'rice', 'chawal', 'biryani', 'pulao', 'khichdi', 'atta', 'sooji', 'besan',
-      'maida', 'oats', 'oatmeal', 'bread', 'toast', 'sandwich', 'pancake', 'waffle', 'cereal', 'cornflakes', 'muesli',
-      'noodles', 'pasta', 'macaroni', 'spaghetti', 'maggi', 'chowmein', 'burger', 'pizza', 'roll', 'wrap', 'frankie',
-      'dal', 'daal', 'tadka', 'makhani', 'fry', 'rajma', 'chole', 'chhole', 'chana', 'kadhi', 'sambar', 'rasam',
-      'curry', 'gravy', 'sabzi', 'sabji', 'saag', 'paneer', 'kofta', 'bhurji', 'bharta', 'korma', 'jalfrezi',
-      'aloo', 'alu', 'potato', 'gobi', 'gobhi', 'cauliflower', 'cabbage', 'matar', 'mutter', 'peas', 'palak', 'spinach',
-      'methi', 'bhindi', 'okra', 'ladyfinger', 'baingan', 'brinjal', 'eggplant', 'karela', 'lauki', 'ghiya', 'tinda',
-      'tori', 'capsicum', 'shimla', 'mirch', 'chilli', 'pepper', 'corn', 'mushroom', 'soya', 'chaap', 'beans',
-      'carrot', 'gajar', 'radish', 'mooli', 'beetroot', 'cucumber', 'kheera', 'tomato', 'tamatar', 'onion', 'pyaz',
-      'ginger', 'adrak', 'garlic', 'lahsun', 'lemon', 'nimbu', 'coriander', 'dhaniya', 'mint', 'pudina',
-      'chicken', 'mutton', 'egg', 'eggs', 'anda', 'fish', 'prawn', 'prawns', 'keema', 'tikka', 'kabab', 'kebab', 'meat',
-      'milk', 'dahi', 'curd', 'yogurt', 'butter', 'makhan', 'ghee', 'cheese', 'cream', 'malai', 'lassi', 'chaas', 'buttermilk',
-      'chilla', 'cheela', 'dhokla', 'thepla', 'khandvi', 'samosa', 'kachori', 'pakoda', 'pakora', 'cutlet', 'omelette', 'omelet',
-      'tea', 'chai', 'coffee', 'juice', 'shake', 'smoothie', 'soup', 'halwa', 'kheer', 'gulab jamun', 'rasgulla', 'jalebi',
-      'ice cream', 'custard', 'pudding', 'cake', 'pastry', 'brownie', 'biscuit', 'cookie',
-      'apple', 'banana', 'mango', 'orange', 'grapes', 'papaya', 'watermelon', 'pineapple', 'guava', 'strawberry', 'fruit', 'fruits',
-      'salad', 'raita', 'chutney', 'pickle', 'achar', 'sauce', 'snack', 'snacks', 'food', 'meal', 'khana', 'dish', 'dishes', 'thali'
-    ].join('|') + ')\\b',
-    'i'
-  );
-
-  function validateEdibleDish(mealCategory, text) {
-    const raw = (text || '').trim();
-    if (!raw) return { valid: true };
-
-    const lower = raw.toLowerCase();
-    const words = lower.split(/[\s,+/&;]+/).filter(Boolean);
-
-    // 1. Check for forbidden non-food keywords
-    for (const w of words) {
-      const cleanW = w.replace(/[^a-z0-9]/g, '');
-      if (NON_FOOD_KEYWORDS.has(cleanW)) {
-        return {
-          valid: false,
-          invalidItem: cleanW,
-          meal: mealCategory,
-          reason: `"${cleanW}" is not an edible food item.`
-        };
-      }
-    }
-
-    // 2. Check for gibberish (word >= 4 letters without vowel, or repeated letters)
-    for (const w of words) {
-      const cleanW = w.replace(/[^a-z]/g, '');
-      if (cleanW.length >= 4 && !/[aeiouy]/.test(cleanW)) {
-        return {
-          valid: false,
-          invalidItem: cleanW,
-          meal: mealCategory,
-          reason: `"${cleanW}" appears to be random letters, not a food dish.`
-        };
-      }
-      if (/([a-z])\1{3,}/.test(cleanW)) {
-        return {
-          valid: false,
-          invalidItem: cleanW,
-          meal: mealCategory,
-          reason: `"${cleanW}" contains invalid repeated characters.`
-        };
-      }
-    }
-
-    // 3. Ensure input has at least one recognized food term or dish concept
-    if (!FOOD_TERMS_REGEX.test(lower)) {
-      return {
-        valid: false,
-        invalidItem: raw,
-        meal: mealCategory,
-        reason: `"${raw}" does not match any recognized food or edible dish.`
-      };
-    }
-
-    return { valid: true };
-  }
-
-  function showDishError(invalidItem, meal) {
-    if (!ui.dishErrorModal) {
-      alert(`Invalid Dish: ${invalidItem}`);
-      return;
-    }
-    if (ui.dishErrorItem) ui.dishErrorItem.textContent = invalidItem ? `"${invalidItem}"` : 'Input';
-    if (ui.dishErrorDesc) {
-      const item = node('strong', 'dish-error-highlight', `"${invalidItem}"`);
-      ui.dishErrorDesc.replaceChildren(
-        ...(meal ? [document.createTextNode('In '), node('strong', '', meal), document.createTextNode(', ')] : [document.createTextNode('The entered item ')]),
-        item,
-        document.createTextNode(' does not match any known edible food dish. Please check the spelling or enter a real dish.'),
-      );
-    }
-    ui.dishErrorModal.hidden = false;
-    ui.dishErrorModal.style.display = 'flex';
-  }
-
-  function hideDishError() {
-    if (ui.dishErrorModal) {
-      ui.dishErrorModal.hidden = true;
-      ui.dishErrorModal.style.display = 'none';
-    }
-  }
-
   function updateRoleUI() {
-    const isGrocery = ui.role.value === 'grocery_chef';
-    const form = $('live-chat-form');
-    if (form) {
-      form.classList.toggle('grocery-mode', isGrocery);
-      form.style.flexDirection = isGrocery ? 'column' : '';
-    }
-    if (ui.groceryWrap) {
-      ui.groceryWrap.hidden = !isGrocery;
-      ui.groceryWrap.style.display = isGrocery ? 'flex' : 'none';
-      ui.groceryWrap.style.flexDirection = isGrocery ? 'column' : '';
-    }
-    ui.prompt.hidden = isGrocery;
-    ui.prompt.style.display = isGrocery ? 'none' : '';
-    const mic = $('live-mic');
-    if (mic) {
-      mic.hidden = isGrocery;
-      mic.style.display = isGrocery ? 'none' : '';
-    }
-    if (isGrocery) {
-      ui.send.disabled = false;
-      ui.send.textContent = 'PLAN MEALS ↗';
-      if (ui.groceryBreakfast) {
-        setTimeout(() => ui.groceryBreakfast.focus(), 80);
-      }
-    } else {
-      ui.send.disabled = !connected || busy;
-      ui.send.textContent = 'SEND ↗';
-    }
+    ui.send.disabled = !connected || busy;
+    ui.send.textContent = 'SEND ↗';
   }
 
   async function sendMessage(message) {
@@ -735,26 +536,6 @@
         suggestions: returnedSuggestions
       });
 
-      // If grocery request, render prominent 3D Blinkit Cart link card
-      if (ui.role.value === 'grocery_chef' || reply.toLowerCase().includes('blinkit') || message.toLowerCase().includes('blinkit')) {
-        const cartCard = node('div', 'blinkit-chat-action-card');
-        const header = node('div', 'cart-card-header');
-        const meta = node('div', 'cart-card-meta');
-        meta.append(
-          node('strong', '', 'Open Blinkit yourself'),
-          node('small', '', "AgentOS does not drive your browser or fill carts: Blinkit's terms prohibit robots. Add the items and check out yourself."),
-        );
-        header.append(node('span', 'cart-card-icon', '🛒'), meta);
-        const link = node('a', 'blinkit-direct-link-btn', '⚡ OPEN BLINKIT IN NEW TAB ↗');
-        link.href = 'https://blinkit.com/';
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        cartCard.append(header, link);
-        if (output && output.parentElement) {
-          output.parentElement.append(cartCard);
-        }
-      }
-
       // Update smart prompt suggestions with contextual recommendations
       if (returnedSuggestions.length) {
         renderSmartSuggestions(returnedSuggestions);
@@ -772,13 +553,8 @@
       if (last && !last.textContent) last.textContent = 'The response could not be completed. Please try again.';
     } finally {
       busy = false;
-      if (ui.role.value === 'grocery_chef') {
-        ui.send.disabled = false;
-        ui.send.textContent = 'PLAN MEALS ↗';
-      } else {
-        ui.send.disabled = !connected;
-        ui.send.textContent = 'SEND ↗';
-      }
+      ui.send.disabled = !connected;
+      ui.send.textContent = 'SEND ↗';
     }
   }
 
@@ -845,59 +621,9 @@
   });
 
   function handleFormSubmit() {
-    if (ui.role.value === 'grocery_chef') {
-      const b = (ui.groceryBreakfast?.value || '').trim();
-      const l = (ui.groceryLunch?.value || '').trim();
-      const d = (ui.groceryDinner?.value || '').trim();
-
-      // Rule 1: At least one box must be filled!
-      if (!b && !l && !d) {
-        showDishError(
-          'All 3 Meal Boxes Empty',
-          'Please enter at least one dish for <strong>Breakfast</strong>, <strong>Lunch</strong>, or <strong>Dinner</strong> before ordering on Blinkit!'
-        );
-        return;
-      }
-
-      // Rule 2: Food / Edibility validation on each filled box
-      if (b) {
-        const valB = validateEdibleDish('Breakfast', b);
-        if (!valB.valid) {
-          showDishError(valB.invalidItem, 'Breakfast');
-          return;
-        }
-      }
-      if (l) {
-        const valL = validateEdibleDish('Lunch', l);
-        if (!valL.valid) {
-          showDishError(valL.invalidItem, 'Lunch');
-          return;
-        }
-      }
-      if (d) {
-        const valD = validateEdibleDish('Dinner', d);
-        if (!valD.valid) {
-          showDishError(valD.invalidItem, 'Dinner');
-          return;
-        }
-      }
-
-      // Construct synthesized prompt
-      const parts = [];
-      if (b) parts.push(`Breakfast: ${b}`);
-      if (l) parts.push(`Lunch: ${l}`);
-      if (d) parts.push(`Dinner: ${d}`);
-      const prompt = `${parts.join(', ')}. Send all dishes to Groq to find all the main ingredients necessary to make their recipes (e.g. Aloo Paratha -> Aloo and Atta; Palak Paneer -> Palak and Paneer), create a deduplicated set of main ingredients, open Chromium with location permissions for Blinkit, search each ingredient one by one and add only 1 item to the cart, and open the cart drawer without login.`;
-      console.log('[AgentOS] Sending grocery prompt to AI agent:', prompt);
-      setStatus('Sending dishes to Groq & opening Chromium Blinkit cart...');
-      ui.send.disabled = true;
-      ui.send.textContent = 'PLANNING… ⏳';
-      void sendMessage(prompt);
-    } else {
-      const val = (ui.prompt?.value || '').trim();
-      if (!val) return;
-      void sendMessage(val);
-    }
+    const val = (ui.prompt?.value || '').trim();
+    if (!val) return;
+    void sendMessage(val);
   }
 
   $('backend-refresh').addEventListener('click', () => { void refreshStatus(); void loadEngines(); void loadWatchers(); });
@@ -915,57 +641,6 @@
   ui.send.addEventListener('pointerup', () => { triggerSubmit(); });
   ui.prompt.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); triggerSubmit(); } });
 
-  // Keydown Enter on grocery meal inputs
-  [ui.groceryBreakfast, ui.groceryLunch, ui.groceryDinner].forEach((input) => {
-    if (input) {
-      input.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          triggerSubmit();
-        }
-      });
-    }
-  });
-
-  // Connect .meal-pill click handlers
-  document.querySelectorAll('.meal-pill').forEach((pill) => {
-    pill.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const food = pill.getAttribute('data-food') || pill.textContent.replace(/[^\w\s&]/gi, '').trim();
-      const parentChips = pill.closest('.meal-quick-chips');
-      const targetId = parentChips ? parentChips.getAttribute('data-target') : null;
-      const targetInput = targetId ? $(targetId) : null;
-      if (targetInput) {
-        if (!targetInput.value.trim()) {
-          targetInput.value = food;
-        } else {
-          if (!targetInput.value.includes(food)) {
-            targetInput.value += `, ${food}`;
-          }
-        }
-        targetInput.focus();
-        pill.classList.add('selected');
-        setTimeout(() => pill.classList.remove('selected'), 350);
-      }
-    });
-  });
-
-  // Connect clear all button
-  const clearBtn = $('grocery-clear-btn');
-  if (clearBtn) {
-    clearBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (ui.groceryBreakfast) ui.groceryBreakfast.value = '';
-      if (ui.groceryLunch) ui.groceryLunch.value = '';
-      if (ui.groceryDinner) ui.groceryDinner.value = '';
-      if (ui.groceryBreakfast) ui.groceryBreakfast.focus();
-    });
-  }
-
-  // Dish Error Modal close handlers
-  if (ui.dishErrorClose) ui.dishErrorClose.addEventListener('click', hideDishError);
-  if (ui.dishErrorBackdrop) ui.dishErrorBackdrop.addEventListener('click', hideDishError);
   ui.engine.addEventListener('change', () => { ui.modelWrap.hidden = ui.engine.value !== 'ollama'; });
   ui.session.addEventListener('change', () => {
     activeSession = sessions.find((item) => item.id === ui.session.value) || null;
@@ -997,11 +672,6 @@
     $('live-mic').classList.add('listening');
     recognition.start();
   });
-
-  if (ui.dishErrorModal) {
-    ui.dishErrorModal.hidden = true;
-    ui.dishErrorModal.style.display = 'none';
-  }
 
   updateRoleUI();
   renderSmartSuggestions();

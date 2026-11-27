@@ -6,9 +6,7 @@
   <meta name="theme-color" content="#101923">
   <meta name="description" content="AgentOS: an interactive study of single-agent MCP and hierarchical multi-agent orchestration for enterprise workflows.">
   <title>AgentOS — The architecture of dependable work</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="polish.css">
   <link rel="stylesheet" href="motion.css">
@@ -200,7 +198,7 @@
           </div>
         </div>
         <div class="live-console"><div class="live-panel-head"><div><span class="eyebrow">HUMAN + MACHINE</span><h3>Agent console</h3></div><span class="console-spark">✳</span></div>
-          <div class="live-console-controls"><label>ENGINE <select id="live-engine"><option value="groq">Groq cloud</option><option value="ollama">Ollama local</option></select></label><label>ROLE <select id="live-role"><option value="auto">Auto router</option><option value="grocery_chef">🛒 Grocery &amp; Blinkit Chef</option><option value="project_architect">Project architect</option><option value="file_engineer">File engineer</option><option value="system_operator">System operator</option><option value="web_researcher">Web researcher</option><option value="verifier">Verifier</option></select></label><label id="live-model-wrap" hidden>MODEL <select id="live-model"></select></label></div>
+          <div class="live-console-controls"><label>ENGINE <select id="live-engine"><option value="groq">Groq cloud</option><option value="ollama">Ollama local</option></select></label><label>ROLE <select id="live-role"><option value="auto">Auto router</option><option value="project_architect">Project architect</option><option value="file_engineer">File engineer</option><option value="system_operator">System operator</option><option value="web_researcher">Web researcher</option><option value="verifier">Verifier</option></select></label><label id="live-model-wrap" hidden>MODEL <select id="live-model"></select></label></div>
           <div class="live-session-row"><label for="live-session">CONVERSATION</label><select id="live-session" aria-label="Saved conversations"></select><button type="button" id="live-new-session">+ NEW</button></div>
           <div class="live-chat-stream" id="live-chat-stream" role="log" aria-live="polite"><div class="chat-welcome"><span>✳</span><strong>Give the system a direction.</strong><p>Ask a question, describe a task, or use your voice. Responses stream from the local backend.</p></div></div>
           <div class="live-trace" id="live-trace" hidden><button type="button" id="live-trace-toggle" aria-expanded="false">EXECUTION TRACE <span id="live-trace-count">00</span> ↗</button><div id="live-trace-events" hidden></div></div>
@@ -219,84 +217,6 @@
             <label class="sr-only" for="live-prompt">Message AgentOS</label>
             <textarea id="live-prompt" rows="2" placeholder="What should we work on?"></textarea>
 
-            <!-- Dedicated 3-Input Meal Planner (Visible only when Blinkit Chef is active) -->
-            <div id="grocery-inputs-wrap" class="grocery-inputs-wrap" hidden>
-              <div class="grocery-header-bar">
-                <div class="grocery-header-left">
-                  <span class="grocery-badge">🟢 BLINKIT CHEF</span>
-                  <span class="grocery-sub">Select dishes or click suggestions — groceries are prepared for instant cart checkout</span>
-                </div>
-                <div class="grocery-header-right">
-                  <button type="button" class="grocery-clear-btn" id="grocery-clear-btn" title="Clear all meal boxes">✕ CLEAR ALL</button>
-                </div>
-              </div>
-              <div class="grocery-boxes-grid">
-                <!-- Breakfast Box -->
-                <div class="grocery-box meal-box-breakfast">
-                  <div class="grocery-box-label">
-                    <span class="meal-icon-wrap">🍳</span>
-                    <span>BREAKFAST</span>
-                  </div>
-                  <input type="text" id="grocery-breakfast" class="grocery-box-input" placeholder="e.g. Poha, Aloo Paratha, Omelette..." autocomplete="off">
-                  <div class="meal-quick-chips" data-target="grocery-breakfast">
-                    <span class="chips-label">Popular dishes:</span>
-                    <div class="chips-pills-wrap">
-                      <button type="button" class="meal-pill" data-food="Poha">Poha 🍳</button>
-                      <button type="button" class="meal-pill" data-food="Aloo Paratha with Curd">Aloo Paratha 🫓</button>
-                      <button type="button" class="meal-pill" data-food="Bread Omelette">Omelette 🥪</button>
-                      <button type="button" class="meal-pill" data-food="Idli Sambar">Idli 🥥</button>
-                      <button type="button" class="meal-pill" data-food="Oats with Milk & Banana">Oats 🥣</button>
-                      <button type="button" class="meal-pill" data-food="Besan Chilla">Besan Chilla 🥞</button>
-                      <button type="button" class="meal-pill" data-food="Upma">Upma 🌾</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Lunch Box -->
-                <div class="grocery-box meal-box-lunch">
-                  <div class="grocery-box-label">
-                    <span class="meal-icon-wrap">🍲</span>
-                    <span>LUNCH</span>
-                  </div>
-                  <input type="text" id="grocery-lunch" class="grocery-box-input" placeholder="e.g. Paneer Butter Masala, Dal, Roti..." autocomplete="off">
-                  <div class="meal-quick-chips" data-target="grocery-lunch">
-                    <span class="chips-label">Popular dishes:</span>
-                    <div class="chips-pills-wrap">
-                      <button type="button" class="meal-pill" data-food="Paneer Butter Masala with Roti">Paneer Masala 🧀</button>
-                      <button type="button" class="meal-pill" data-food="Dal Tadka & Steamed Rice">Dal Rice 🍲</button>
-                      <button type="button" class="meal-pill" data-food="Rajma Chawal with Salad">Rajma Chawal 🍛</button>
-                      <button type="button" class="meal-pill" data-food="Aloo Gobi & Roti">Aloo Gobi 🥔</button>
-                      <button type="button" class="meal-pill" data-food="Chole Bhature">Chole Bhature 🥘</button>
-                      <button type="button" class="meal-pill" data-food="Veg Biryani with Raita">Veg Biryani 🍚</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Dinner Box -->
-                <div class="grocery-box meal-box-dinner">
-                  <div class="grocery-box-label">
-                    <span class="meal-icon-wrap">🍛</span>
-                    <span>DINNER</span>
-                  </div>
-                  <input type="text" id="grocery-dinner" class="grocery-box-input" placeholder="e.g. Moong Dal Khichdi, Salad..." autocomplete="off">
-                  <div class="meal-quick-chips" data-target="grocery-dinner">
-                    <span class="chips-label">Popular dishes:</span>
-                    <div class="chips-pills-wrap">
-                      <button type="button" class="meal-pill" data-food="Moong Dal Khichdi and Curd">Khichdi 🍚</button>
-                      <button type="button" class="meal-pill" data-food="Matar Paneer with Roti">Matar Paneer 🍛</button>
-                      <button type="button" class="meal-pill" data-food="Mix Veg & Chapati">Mix Veg 🥗</button>
-                      <button type="button" class="meal-pill" data-food="Paneer Bhurji with Roti">Bhurji 🥘</button>
-                      <button type="button" class="meal-pill" data-food="Palak Paneer with Roti">Palak Paneer 🥬</button>
-                      <button type="button" class="meal-pill" data-food="Egg Curry with Steamed Rice">Egg Curry 🥚</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="grocery-policy-note">
-                <span>⚡ Fill any dish. Our AI chef extracts ingredients and opens Blinkit in Chrome with your cart ready!</span>
-              </div>
-            </div>
-
             <button type="button" id="live-mic" aria-label="Speak your message">🎙</button>
             <button type="submit" id="live-send">SEND ↗</button>
           </form>
@@ -304,26 +224,9 @@
           <div class="live-watchers" id="live-watchers" hidden><div id="live-watcher-list"></div><form id="live-watcher-form"><input id="live-watcher-name" type="text" placeholder="Watcher name" aria-label="Watcher name" required><input id="live-watcher-command" type="text" placeholder="Command to run" aria-label="Watcher command" required><input id="live-watcher-interval" type="number" min="10" value="180" aria-label="Interval in seconds"><button type="submit">ADD WATCHER +</button></form></div>
         </div>
       </div>
-      <p class="live-disclaimer">Live actions use the backend's existing permissions and approval rules. The research simulator remains separate from these real operations.</p>
+      <p class="live-disclaimer">Groceries and meals: use the <a href="/app/control/#/roles/food">Food role in Mission Control</a>. It plans dishes from your pantry and gives store search links that you open and buy from yourself. Live actions use the backend's existing permissions and approval rules. The research simulator remains separate from these real operations.</p>
     </section>
 
-    <!-- 3D Dish Validation Error Modal -->
-    <div id="dish-error-modal" class="dish-error-modal" hidden role="dialog" aria-modal="true" aria-labelledby="dish-error-title">
-      <div class="dish-error-backdrop" id="dish-error-backdrop"></div>
-      <div class="dish-error-card">
-        <div class="dish-error-glow"></div>
-        <div class="dish-error-icon">🚫</div>
-        <h3 class="dish-error-title" id="dish-error-title">Inedible / Invalid Dish Detected</h3>
-        <p class="dish-error-desc" id="dish-error-desc">
-          The entered item <strong class="dish-error-highlight" id="dish-error-item">"car"</strong> does not match any known edible food dish!
-        </p>
-        <div class="dish-error-tip">
-          <span class="tip-spark">💡</span>
-          <span>Please enter real, edible food dishes (e.g. <em>Poha, Aloo Paratha, Dal Tadka, Paneer Butter Masala, Khichdi, Salad</em>) so Blinkit can prepare your grocery cart.</span>
-        </div>
-        <button type="button" class="dish-error-btn" id="dish-error-close">OK, I WILL FIX IT ➔</button>
-      </div>
-    </div>
     <section class="closing"><div class="closing-overline reveal"><span>AGENTOS / BRB 90</span><span>THE NEXT QUESTION IS EMPIRICAL</span></div><h2 class="reveal">Better coordination<br>is a <em>hypothesis.</em><br><span>Let’s test it.</span></h2><div class="closing-bottom reveal"><p>A comparative study of single-agent MCP and hierarchical multi-agent orchestration for enterprise workflow automation.</p><a href="#lab" class="circle-link" aria-label="Return to interactive lab">↗</a></div></section>
   </main>
   <footer class="footer"><span>© 2026 AGENTOS / BRB 90</span><span>GLA UNIVERSITY · B.TECH CSE</span><a href="#top">BACK TO TOP ↑</a></footer>

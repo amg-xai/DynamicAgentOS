@@ -430,6 +430,12 @@ function MissionView({ id }: { id: string }) {
           </AnimatePresence>
         </Panel>
       </div>
+      {m.planning?.contract === "food_v1" && m.status !== "COMPLETED" && (m.tasks.find((t) => t.id === "cart")?.outputs?.comparison as unknown[] | undefined)?.length ? (
+        <Panel title="Why this store">
+          <StoreComparison mission={m} sites={deck.sites} />
+          <p className="mt-2 text-xs text-slate-500">Approve the review and the store opens with your first item already searched, then a shopping run guides you item by item.</p>
+        </Panel>
+      ) : null}
       <FollowUps mission={m} />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="Evidence">

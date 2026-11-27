@@ -84,7 +84,7 @@ function Body({ artifact, text }: { artifact: Artifact; text: string }) {
     return (
       <div className="max-h-[32rem] overflow-auto rounded-xl ring-1 ring-white/5">
         <table className="w-full text-left text-xs">
-          <thead className="sticky top-0 bg-void/90 text-slate-300">
+          <thead className="sticky top-0 bg-panel/90 text-slate-300">
             <tr>{head?.map((h, i) => <th key={i} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-white/5 text-slate-400">

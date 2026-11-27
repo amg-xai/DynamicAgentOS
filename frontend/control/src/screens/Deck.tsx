@@ -330,7 +330,7 @@ export default function Deck() {
         )}
       </form>
 
-      <div className="glass relative h-[66vh] min-h-[480px] overflow-hidden rounded-3xl">
+      <div className="theme-dark glass relative h-[66vh] min-h-[480px] overflow-hidden rounded-3xl bg-[#05060a]">
         {show3d ? (
           <SceneBoundary fallback={fallback}>
             <Suspense fallback={<Deck2D core={core} note="Loading 3D deck…" />}>
@@ -391,7 +391,7 @@ export default function Deck() {
         )}
 
         {hover && hovered && (
-          <div className="pointer-events-none fixed z-50 w-64 rounded-xl border border-white/10 bg-[#0d1020]/95 p-3 text-xs shadow-2xl" style={{ left: Math.min(hover.x + 14, window.innerWidth - 270), top: hover.y + 14 }}>
+          <div className="pointer-events-none fixed z-50 w-64 rounded-xl border border-white/10 bg-panel/95 p-3 text-xs shadow-2xl" style={{ left: Math.min(hover.x + 14, window.innerWidth - 270), top: hover.y + 14 }}>
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: accentOf(hovered.role) }} />
               <span className="font-semibold text-white">{hovered.name}</span>

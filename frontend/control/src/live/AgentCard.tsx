@@ -50,7 +50,7 @@ export default function AgentCard({ run, agent, now, spotlight }: { run: AgentRu
   const body = (
     <SpotlightCard
       spotlightColor={`${accent}55`}
-      className={`h-full rounded-2xl border border-white/10 bg-[#0b0d18]/85 p-4 ${working ? "live-beam" : ""} ${landed ? "live-landed" : ""} ${queued ? "opacity-55" : ""}`}
+      className={`h-full rounded-2xl border border-white/10 bg-panel/85 p-4 ${working ? "live-beam" : ""} ${landed ? "live-landed" : ""} ${queued ? "opacity-55" : ""}`}
       style={{ ["--beam" as string]: accent }}
     >
       <div className="flex items-start gap-3">

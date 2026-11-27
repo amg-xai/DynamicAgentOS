@@ -90,7 +90,7 @@ export default function ApprovalCard({
       initial={{ opacity: 0, y: 30, scale: 0.94, filter: "blur(8px)" }}
       animate={outcome === "rejected" ? { opacity: 0, scale: 0.9, filter: "blur(14px)" } : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
       transition={{ duration: outcome === "rejected" ? 0.8 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="absolute inset-x-4 bottom-4 top-24 z-30 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-3xl border border-amber/40 bg-[#0d1020]/90 shadow-[0_0_80px_-20px_#ffb020] backdrop-blur-xl"
+      className="absolute inset-x-4 bottom-4 top-24 z-30 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-3xl border border-amber/40 bg-panel/90 shadow-[0_0_80px_-20px_#ffb020] backdrop-blur-xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-white/10 px-6 py-4">
         <div>

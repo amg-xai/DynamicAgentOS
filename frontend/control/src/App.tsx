@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "@/lib/theme";
 import { AnimatePresence, motion } from "motion/react";
 import Aurora from "@/components/rb/Aurora";
 import ClickSpark from "@/components/rb/ClickSpark";
@@ -38,8 +40,29 @@ const NAV = [
   { id: "memory", label: "Memory", key: "y", d: "M4 6c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3ZM4 6v6c0 2 3.6 3 8 3s8-1 8-3V6M4 12v6c0 2 3.6 3 8 3s8-1 8-3v-6" },
 ];
 
+function ThemeToggle() {
+  const { mode, theme, cycle } = useTheme();
+  const label = mode === "system" ? `Theme: system (${theme})` : `Theme: ${mode}`;
+  return (
+    <button type="button" onClick={cycle} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-slate-300 hover:bg-white/5" title={`${label}. Click to change.`} aria-label={label}>
+      {theme === "light" ? <Sun size={14} /> : <Moon size={14} />}
+      <span className="hidden sm:inline">{mode === "system" ? "Auto" : mode === "light" ? "Light" : "Dark"}</span>
+    </button>
+  );
+}
+
 function Background({ screen }: { screen: string }) {
   const { lite } = usePerf();
+  const { theme } = useTheme();
+  if (theme === "light") {
+    // Stars belong to the dark sky: light mode uses a soft aurora (or the static gradient).
+    if (lite || screen === "deck" || screen === "command") return <div className="backdrop-static fixed inset-0 -z-10" />;
+    return (
+      <div className="backdrop-static fixed inset-0 -z-10">
+        <Aurora colorStops={["#c4b5fd", "#67e8f9", "#fde68a"]} amplitude={0.7} blend={0.55} speed={0.4} opacity={0.35} dpr={1} />
+      </div>
+    );
+  }
   // The deck has its own WebGL scene; a second full-screen one behind it would halve its frame rate.
   if (lite || screen === "deck") return <div className="backdrop-static fixed inset-0 -z-10" />;
   return (
@@ -138,7 +161,7 @@ function TopBar() {
         and autopilot can't load. Restart the server (stop it, then run <code className="font-mono">python -m agentos serve</code> again).
       </div>
     )}
-    <header className="sticky top-0 z-40 flex items-center justify-between gap-4 border-b border-white/5 bg-void/50 px-6 py-3 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 flex items-center justify-between gap-4 border-b border-white/5 bg-panel/60 px-6 py-3 backdrop-blur-xl">
       <button type="button" className="flex items-center gap-3 text-left" onClick={() => go("command")}>
         <span className="relative flex h-3 w-3">
           <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full" style={{ background: tone.color }} />
@@ -155,6 +178,7 @@ function TopBar() {
             {deck.status ? "Some data failed to load" : "API unreachable"}
           </span>
         )}
+        <ThemeToggle />
         <button type="button" onClick={() => go("memory")} className="relative rounded-lg px-2 py-1 text-xs text-slate-300 hover:bg-white/5" title="Notifications">
           Inbox
           {unread > 0 && <span className="ml-1.5 rounded-full bg-amber px-1.5 font-mono text-[10px] font-bold text-void">{unread}</span>}
@@ -220,6 +244,7 @@ function Shell() {
   const route = useRoute();
   const deck = useDeck();
   const { lite } = usePerf();
+  const { theme } = useTheme();
   useShortcuts();
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -270,7 +295,7 @@ function Shell() {
         </Suspense>
       </main>
       <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-32 [&>*]:pointer-events-auto">
-        <Dock items={items} accentColor="#3df5ff" badgeColor="#ffb020" magnification={lite ? 50 : 72} baseItemSize={48} />
+        <Dock items={items} accentColor={theme === "light" ? "#0891b2" : "#3df5ff"} badgeColor="#ffb020" magnification={lite ? 50 : 72} baseItemSize={48} theme={theme} />
       </nav>
       <Toasts />
     </div>

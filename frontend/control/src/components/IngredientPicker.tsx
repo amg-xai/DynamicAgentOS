@@ -139,7 +139,7 @@ export default function IngredientPicker({ value, onChange, label = "What you ha
             }}
           />
           {open && matches.length > 0 && (
-            <ul id={`${listId}-list`} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-72 min-w-56 overflow-auto rounded-xl border border-white/10 bg-[#0d1020] p-1 shadow-2xl shadow-black/60">
+            <ul id={`${listId}-list`} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-72 min-w-56 overflow-auto rounded-xl border border-white/10 bg-panel p-1 shadow-2xl shadow-black/60">
               {!term && <li className="px-2.5 pb-1 pt-1.5 text-[10px] uppercase tracking-widest text-slate-500">Popular in recipes</li>}
               {matches.map(({ option, via }, i) => (
                 <li

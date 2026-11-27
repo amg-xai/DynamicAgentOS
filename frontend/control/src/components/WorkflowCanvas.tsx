@@ -233,7 +233,7 @@ function Node({ task, pos, status, icon, tools, selected, onSelect, outputs, rol
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1, x: status === "FAILED" ? [0, -6, 6, -4, 4, 0] : 0 }}
       transition={{ type: "spring", stiffness: 260, damping: 20 }}
-      className={cn("absolute flex items-stretch overflow-visible rounded-xl text-left", selected && "z-10")}
+      className={cn("theme-dark absolute flex items-stretch overflow-visible rounded-xl text-left", selected && "z-10")}
       style={{
         left: pos.x,
         top: pos.y,
@@ -244,7 +244,7 @@ function Node({ task, pos, status, icon, tools, selected, onSelect, outputs, rol
       }}
       aria-label={`${task.title}: ${status}`}
     >
-      <span className="absolute -left-[6px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 bg-[#0e1019]" style={{ borderColor: color }} />
+      <span className="absolute -left-[6px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 bg-panel" style={{ borderColor: color }} />
       <span className="absolute -right-[6px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full" style={{ background: color }} />
       {/* agent avatar: its icon, a spinning ring while it works, a status badge when done */}
       <span className="relative flex w-14 shrink-0 items-center justify-center rounded-l-xl" style={{ background: `${tint}1f` }}>
@@ -296,7 +296,7 @@ function SiteBox({ node, site, shown, linksOpen, flash }: { node: SiteNode; site
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0, scale: flash ? 1.04 : 1 }}
-      className="absolute rounded-xl border border-dashed px-3 py-2"
+      className="theme-dark absolute rounded-xl border border-dashed px-3 py-2"
       style={{
         left: node.pos.x,
         top: node.pos.y,

@@ -37,24 +37,36 @@ class LiveText:
 
     def open(self, mission_id: str, task_id: str, agent_id: str) -> None:
         with self._lock:
-            streams = self._missions.pop(mission_id, {})
-            streams[task_id] = LiveStream(task_id, agent_id)
-            self._missions[mission_id] = streams  # most recent last
-            while len(self._missions) > MAX_MISSIONS:
-                self._missions.pop(next(iter(self._missions)))
+            self._open(mission_id, task_id, agent_id)
 
-    def append(self, mission_id: str, task_id: str, delta: str) -> None:
+    def _open(self, mission_id: str, task_id: str, agent_id: str) -> None:
+        streams = self._missions.pop(mission_id, {})
+        streams[task_id] = LiveStream(task_id, agent_id)
+        self._missions[mission_id] = streams  # most recent last
+        while len(self._missions) > MAX_MISSIONS:
+            self._missions.pop(next(iter(self._missions)))
+
+    def append(self, mission_id: str, task_id: str, delta: str, agent_id: str = "") -> None:
+        """Adds text; the first piece opens the stream, so agents without a model show none."""
         if not delta:
             return
         with self._lock:
             stream = self._missions.get(mission_id, {}).get(task_id)
-            if stream is None or stream.state != "streaming":
-                return
+            if stream is None:
+                self._open(mission_id, task_id, agent_id)
+                stream = self._missions[mission_id][task_id]
+            elif stream.state != "streaming":
+                return  # late text after the attempt ended is never shown
             stream.text += delta
             if len(stream.text) > MAX_CHARS:
                 cut = len(stream.text) - MAX_CHARS
                 stream.text, stream.trimmed = stream.text[cut:], stream.trimmed + cut
             stream.updated = time.monotonic()
+
+    def discard(self, mission_id: str, task_id: str) -> None:
+        """A new attempt of a task starts with no text (a retry replaces the old stream)."""
+        with self._lock:
+            self._missions.get(mission_id, {}).pop(task_id, None)
 
     def close(self, mission_id: str, task_id: str, ok: bool) -> None:
         with self._lock:

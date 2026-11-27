@@ -41,9 +41,21 @@ async def execute_agent(
     inputs: dict[str, Any],
     context: ExecutionContext,
 ) -> AgentResult:
+    from agentos.services.live_text import HUB, TARGET
+
     agent = registry.agent(agent_id)
     Draft202012Validator(agent.input_schema).validate(inputs)
-    result = await executor.execute(agent, inputs, context)
-    result = AgentResult.model_validate(result)
-    Draft202012Validator(agent.output_schema).validate(result.outputs)
-    return result
+    # A model behind this agent may stream what it writes to the live view; the stream is
+    # marked done only once the result below passes validation.
+    token = TARGET.set((context.mission_id, context.task_id, agent.id))
+    HUB.discard(context.mission_id, context.task_id)
+    ok = False
+    try:
+        result = await executor.execute(agent, inputs, context)
+        result = AgentResult.model_validate(result)
+        Draft202012Validator(agent.output_schema).validate(result.outputs)
+        ok = True
+        return result
+    finally:
+        TARGET.reset(token)
+        HUB.close(context.mission_id, context.task_id, ok)

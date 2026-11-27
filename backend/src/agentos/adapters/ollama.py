@@ -139,7 +139,7 @@ class OllamaExecutor(ResponsesExecutor):
         target = TARGET.get()
         if path != self.request_path or target is None:
             return await super().request_json(client, method, path, **kwargs)
-        mission_id, task_id, _ = target
+        mission_id, task_id, agent_id = target
         content, last, received = [], None, 0
         buffer = b""
         async with client.stream(method, self.settings.base_url + path, **kwargs) as response:
@@ -156,9 +156,9 @@ class OllamaExecutor(ResponsesExecutor):
                 buffer += chunk
                 *lines, buffer = buffer.split(b"\n")
                 for line in lines:
-                    last = self._stream_line(line, content, mission_id, task_id) or last
+                    last = self._stream_line(line, content, mission_id, task_id, agent_id) or last
         if buffer.strip():
-            last = self._stream_line(buffer, content, mission_id, task_id) or last
+            last = self._stream_line(buffer, content, mission_id, task_id, agent_id) or last
         if last is None:
             raise ProviderFailure("Ollama returned no completed local structured result")
         # The same envelope a non-streaming reply has, so every result check still applies.
@@ -167,7 +167,7 @@ class OllamaExecutor(ResponsesExecutor):
         return {**last, "message": message}
 
     def _stream_line(
-        self, line: bytes, content: list[str], mission_id: str, task_id: str
+        self, line: bytes, content: list[str], mission_id: str, task_id: str, agent_id: str
     ) -> dict[str, Any] | None:
         if not line.strip():
             return None
@@ -180,7 +180,7 @@ class OllamaExecutor(ResponsesExecutor):
         piece = message.get("content") if isinstance(message, dict) else None
         if isinstance(piece, str) and piece:
             content.append(piece)
-            HUB.append(mission_id, task_id, piece)
+            HUB.append(mission_id, task_id, piece, agent_id)
         return item if item.get("done") is True else None
 
     def result_text(self, result: dict[str, Any]) -> str:

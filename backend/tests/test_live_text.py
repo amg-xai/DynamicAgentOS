@@ -14,10 +14,27 @@ from agentos.adapters.provider import ModelSettings, ProviderFailure
 from agentos.api.stream import mission_stream
 from agentos.domain.agents import ExecutionContext
 from agentos.domain.missions import MissionStatus
-from agentos.services import live_text
+from agentos.services import execution, live_text
+from agentos.services.execution import execute_agent
 from agentos.services.live_text import HUB, LiveText
 
 REGISTRY = load_registry(Path(__file__).resolve().parents[2] / "packages")
+RealValidator = execution.Draft202012Validator
+
+
+class PermissiveInputs:
+    """Wraps the real validator: outputs are checked for real; the minimal test inputs pass."""
+
+    def __init__(self, schema: dict[str, Any]) -> None:
+        self.real = RealValidator(schema)
+
+    def validate(self, instance: Any) -> None:
+        if isinstance(instance, dict) and "goal" in instance:
+            return
+        self.real.validate(instance)
+
+
+InputsOnlyPermissive = PermissiveInputs
 
 
 def test_deltas_send_only_new_text_and_state_changes() -> None:
@@ -78,26 +95,58 @@ def context(task: str) -> ExecutionContext:
     return ExecutionContext(workspace_id="local", mission_id="live-m", task_id=task)
 
 
-def test_a_running_task_streams_and_still_returns_the_validated_result() -> None:
-    notes = REGISTRY.agent("student_notes")
+def run_engine(executor: Any, task: str) -> Any:
+    """Through execute_agent, as the mission engine runs every agent."""
+    return asyncio.run(
+        execute_agent(REGISTRY, "student_notes", executor, {"goal": "g"}, context(task))
+    )
+
+
+def test_a_running_task_streams_and_still_returns_the_validated_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(execution, "Draft202012Validator", PermissiveInputs)
     seen: list[dict[str, Any]] = []
     text = json.dumps({"notes": "A stack is last in, first out."})
-    result = asyncio.run(ollama(chunks(text), seen).execute(notes, {"goal": "g"}, context("n1")))
+    result = run_engine(ollama(chunks(text), seen), "n1")
     assert result.outputs == {"notes": "A stack is last in, first out."}
     assert seen[0]["stream"] is True
     (stream,) = [s for s in HUB.snapshot("live-m") if s.task_id == "n1"]
-    assert stream.text == text and stream.state == "done"
+    assert stream.text == text and stream.state == "done" and stream.agent_id == "student_notes"
 
 
-def test_a_cut_off_stream_is_rejected_and_never_used() -> None:
-    notes = REGISTRY.agent("student_notes")
+def test_a_cut_off_stream_is_rejected_and_never_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(execution, "Draft202012Validator", PermissiveInputs)
     text = json.dumps({"notes": "half"})[:-3]
     with pytest.raises(ProviderFailure):
-        asyncio.run(
-            ollama(chunks(text, reason="length"), []).execute(notes, {"goal": "g"}, context("n2"))
-        )
+        run_engine(ollama(chunks(text, reason="length"), []), "n2")
     (stream,) = [s for s in HUB.snapshot("live-m") if s.task_id == "n2"]
     assert stream.state == "rejected" and stream.text == text
+
+
+def test_output_that_fails_the_engine_schema_is_rejected_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Writes:
+        async def execute(self, agent: Any, inputs: Any, ctx: ExecutionContext) -> Any:
+            HUB.append(ctx.mission_id, ctx.task_id, '{"wrong": 1}', agent.id)
+            return {"outputs": {"wrong": 1}}
+
+    monkeypatch.setattr(execution, "Draft202012Validator", InputsOnlyPermissive)
+    with pytest.raises(Exception):  # noqa: B017 - jsonschema ValidationError
+        run_engine(Writes(), "n3")
+    (stream,) = [s for s in HUB.snapshot("live-m") if s.task_id == "n3"]
+    assert stream.state == "rejected"
+
+
+def test_agents_without_a_model_show_no_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    class ToolOnly:
+        async def execute(self, agent: Any, inputs: Any, ctx: ExecutionContext) -> Any:
+            return {"outputs": {"notes": "from a tool"}}
+
+    monkeypatch.setattr(execution, "Draft202012Validator", PermissiveInputs)
+    assert run_engine(ToolOnly(), "n4").outputs == {"notes": "from a tool"}
+    assert not [s for s in HUB.snapshot("live-m") if s.task_id == "n4"]
 
 
 def test_planning_calls_do_not_stream() -> None:

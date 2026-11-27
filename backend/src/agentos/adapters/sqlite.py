@@ -582,6 +582,23 @@ class SQLiteMissionRepository:
                 ],
             )
 
+    def events_since(self, after: int, limit: int = 200) -> list[MissionEvent]:
+        """Events of every mission after a global sequence number (for event forwarding)."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT sequence, mission_id, payload FROM mission_events "
+                "WHERE sequence > ? ORDER BY sequence LIMIT ?",
+                (after, limit),
+            ).fetchall()
+        return [
+            MissionEvent(sequence=row[0], mission_id=row[1], **json.loads(row[2])) for row in rows
+        ]
+
+    def last_event_sequence(self) -> int:
+        with closing(self._connect()) as connection:
+            row = connection.execute("SELECT MAX(sequence) FROM mission_events").fetchone()
+        return int(row[0] or 0)
+
     def events(self, mission_id: str, after: int = 0, limit: int = 100) -> list[MissionEvent]:
         self.get(mission_id)
         with closing(self._connect()) as connection:

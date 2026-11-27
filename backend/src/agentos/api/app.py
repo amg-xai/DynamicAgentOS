@@ -109,6 +109,7 @@ from agentos.services.creator_planning import (
     validate_creator_plan,
 )
 from agentos.services.developer import developer_mission
+from agentos.services.event_forwarder import forward_forever, webhook_url
 from agentos.services.exam_prep_planning import xr_kind
 from agentos.services.execution import ExecutorRegistry
 from agentos.services.food_planning import food_kind
@@ -647,13 +648,35 @@ def create_app(
         scheduler = None
         if os.environ.get("AGENTOS_SCHEDULER", "1") != "0":
             scheduler = asyncio.create_task(standing_missions.run_forever())
+        forwarder = None
+        if (url := webhook_url()) and hasattr(repository, "events_since"):
+
+            async def load_mission(mission_id: str) -> Mission | None:
+                try:
+                    return await asyncio.to_thread(repository.get, mission_id)
+                except MissionNotFound:
+                    return None
+
+            forwarder = asyncio.create_task(
+                forward_forever(
+                    url=url,
+                    load_since=lambda after, limit: asyncio.to_thread(
+                        repository.events_since, after, limit
+                    ),
+                    load_mission=load_mission,
+                    start_after=await asyncio.to_thread(repository.last_event_sequence),
+                    app_url=os.environ.get("AGENTOS_APP_URL", "http://127.0.0.1:8000"),
+                    secret=os.environ.get("AGENTOS_EVENTS_WEBHOOK_SECRET") or None,
+                )
+            )
         try:
             yield
         finally:
-            if scheduler is not None:
-                scheduler.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await scheduler
+            for task in (scheduler, forwarder):
+                if task is not None:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
 
     app = FastAPI(title="AgentOS", version="0.1.0", lifespan=lifespan)
     app.state.tools = tools

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { motion } from "motion/react";
 import CountUp from "@/components/rb/CountUp";
 import Orb from "@/components/rb/Orb";
@@ -11,6 +11,20 @@ import { usePerf } from "@/lib/perf";
 import { go } from "@/lib/router";
 import { lookOf } from "@/roles";
 import { Button, StatusPill, timeAgo } from "@/ui";
+
+const HeroHelix = lazy(() => import("@/components/HeroHelix"));
+
+function Hero() {
+  const deck = useDeck();
+  const { lite } = usePerf();
+  const roles = deck.roles.map((r) => ({ id: r.id, name: r.name.split(" (")[0] }));
+  if (lite || roles.length === 0) return <Core />;
+  return (
+    <Suspense fallback={<Core />}>
+      <HeroHelix roles={roles} />
+    </Suspense>
+  );
+}
 
 const ORB_COLORS: Record<string, string[]> = {
   "#3df5ff": ["#3df5ff", "#8b5cf6", "#0b1a4a"],
@@ -220,8 +234,16 @@ export default function Command() {
             Describe a goal. AgentOS routes it to a role, plans a mission, and stops for your approval before anything
             leaves this machine.
           </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button variant="primary" className="px-5 py-2.5" onClick={() => go("live")}>
+              Watch agents work live →
+            </Button>
+            <Button className="px-5 py-2.5" onClick={() => go("roles")}>
+              Meet the crew
+            </Button>
+          </div>
         </div>
-        <Core />
+        <Hero />
       </div>
       <PromptBar />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">

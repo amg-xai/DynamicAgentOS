@@ -76,6 +76,8 @@ class StructuredCreatorPlanner:
                 continue
             if kind == "creator_thumbnail" and not request.include_thumbnail:
                 continue
+            if kind == "creator_research" and not request.sources:
+                continue  # research verifies supplied sources; without any it cannot run
             candidates.append(
                 {
                     "id": agent.id,
@@ -138,6 +140,8 @@ class StructuredStudentPlanner:
                 kind = student_kind(agent)
             except ValueError:
                 continue
+            if kind == "student_focus" and request.study_settings is None:
+                continue  # Focus needs explicit time settings; do not offer what cannot be used
             candidates.append(
                 {
                     "id": agent.id,

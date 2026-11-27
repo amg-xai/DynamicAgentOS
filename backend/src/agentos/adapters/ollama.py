@@ -21,9 +21,11 @@ PLAN_RULES = (
     "Plan rules: 'dependencies' lists only ids of earlier tasks in this plan, and must be "
     "exactly the task_ids used in that task's bindings. Each binding fills one input of THIS "
     "task: input_key is that input's name, task_id is an EARLIER task and output_key is a key "
-    "that earlier task's agent outputs. Never bind a task to itself. The original goal, "
+    "that earlier task's agent outputs. Bind only inputs listed in that agent's input_schema "
+    "properties. Never bind a task to itself. The original goal, "
     "objective and constraints are supplied automatically: never bind them or depend on "
-    "'goal'. Set review_required true only on the single final task. Include only the tasks "
+    "'goal'. Set review_required true only on the single final task; that task is the last "
+    "working step itself, never an extra review-only task. Include only the tasks "
     "the goal needs; leave out optional capabilities unless the request asks for them."
 )
 LAST = "rationale"

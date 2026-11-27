@@ -12,6 +12,7 @@ import { Button } from "@/ui";
 import Command from "@/screens/Command";
 
 const Deck = lazy(() => import("@/screens/Deck"));
+const Live = lazy(() => import("@/screens/Live"));
 const Roles = lazy(() => import("@/screens/Roles"));
 const Missions = lazy(() => import("@/screens/Missions"));
 const Approvals = lazy(() => import("@/screens/Approvals"));
@@ -28,6 +29,7 @@ const Icon = ({ d }: { d: string }) => (
 const NAV = [
   { id: "command", label: "Command", key: "c", d: "M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" },
   { id: "deck", label: "Deck", key: "d", d: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3ZM12 12l8-4.5M12 12v9M12 12 4 7.5M8 5.2l8 4.6" },
+  { id: "live", label: "Live", key: "l", d: "M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v.01M2 12a10 10 0 0 1 20 0" },
   { id: "roles", label: "Roles", key: "r", d: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM2 12h20M12 2c3 3 3 17 0 20M12 2c-3 3-3 17 0 20" },
   { id: "missions", label: "Missions", key: "m", d: "M5 6h4v4H5zM15 14h4v4h-4zM15 4h4v4h-4zM9 8h6M17 8v6M7 10v6h8" },
   { id: "approvals", label: "Approvals", key: "a", d: "M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4ZM8.5 12l2.5 2.5L16 9.5" },
@@ -236,6 +238,8 @@ function Shell() {
     switch (route.screen) {
       case "deck":
         return <Deck />;
+      case "live":
+        return <Live />;
       case "roles":
         return <Roles roleId={route.param} goal={route.query.get("goal") ?? ""} />;
       case "missions":

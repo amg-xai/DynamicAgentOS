@@ -252,7 +252,7 @@ lives in [`frontend/control`](frontend/control/README.md). See [Food & Groceries
 [agent activity and site hand-offs](docs/activity.md) and the
 [5-minute demo script](docs/demo-script.md). Build it with
 `npm --prefix frontend/control install` and `npm --prefix frontend/control run build`, then
-open `/app/control/` on the running server. The [Agent Command Deck](docs/deck.md) (`#/deck`) is its live 3D view.
+open `/app/control/` on the running server. The [Agent Command Deck](docs/deck.md) (`#/deck`) is its live 3D view, and [Live agents](docs/live.md) (`#/live`) shows every agent working, with its model's text streaming as it is written.
 
 **Offline demo means scripted generation with zero model calls.** Developer tools
 still perform real scratch patch checks and tests. Ignored `.agentos/demo/` data

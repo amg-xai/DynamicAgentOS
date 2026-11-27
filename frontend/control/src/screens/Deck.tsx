@@ -3,7 +3,11 @@
 // driven by real mission events (live stream + log), or by the labelled DEMO replay.
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
-import { api, get, type ActionApproval, type AgentInfo, type Mission } from "@/api";
+import { api, get, type ActionApproval, type AgentInfo, type Mission, type RouteDecision } from "@/api";
+import { pushFeed, type FeedItem } from "@/deck/activity";
+import ActivityFeed from "@/deck/ActivityFeed";
+import AgentDrawer from "@/deck/AgentDrawer";
+import { cueOf, useDeckSound } from "@/deck/sound";
 import ApprovalCard, { type HeroItem } from "@/deck/ApprovalCard";
 import { useMissionFeed } from "@/deck/feed";
 import { useDeck } from "@/lib/deck";
@@ -133,9 +137,24 @@ export default function Deck() {
   }, [byId, roleName]);
 
   const [live, dispatch] = useReducer(liveReducer, EMPTY);
+  const [activity, setActivity] = useState<FeedItem[]>([]);
+  const sound = useDeckSound();
+  const { play } = sound;
+  const record = useCallback(
+    (event: DeckEvent, at: number, quiet: boolean, demoRun: boolean) => {
+      dispatch({ type: "event", event, name: agentName, at, quiet });
+      setActivity((items) => pushFeed(items, event, at, demoRun));
+      const cue = quiet ? null : cueOf(event.action, event.details);
+      if (cue) play(cue);
+    },
+    [agentName, play],
+  );
   const demo = useDemoPlayer(
-    useCallback((event: DeckEvent) => dispatch({ type: "event", event, name: agentName }), [agentName]),
-    useCallback(() => dispatch({ type: "reset" }), []),
+    useCallback((event: DeckEvent) => record(event, Date.now(), false, true), [record]),
+    useCallback(() => {
+      dispatch({ type: "reset" });
+      setActivity([]);
+    }, []),
   );
   // Re-render twice a second while a replay runs so decays (done -> idle) show in the HUD.
   useEffect(() => {
@@ -150,7 +169,7 @@ export default function Deck() {
   const watch = useMemo(() => watchList(deck.missions, focus?.id ?? null), [deck.missions, focus?.id]);
   const feed = useMissionFeed(
     watch,
-    useCallback((event: DeckEvent, at: number, quiet: boolean) => dispatch({ type: "event", event, name: agentName, at, quiet }), [agentName]),
+    useCallback((event: DeckEvent, at: number, quiet: boolean) => record(event, at, quiet, false), [record]),
     !demo.playing,
   );
   // After a demo, reload the real logs so the deck shows reality again.
@@ -160,6 +179,7 @@ export default function Deck() {
     else if (wasPlaying) {
       setWasPlaying(false);
       dispatch({ type: "reset" });
+      setActivity([]);
       feed.reset();
     }
   }, [demo.playing, wasPlaying, feed]);
@@ -206,6 +226,25 @@ export default function Deck() {
       ]
     : [];
   const [hero, setHero] = useState<HeroItem | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  // Cinematic start: the core charges while the goal is routed, then the role's form opens
+  // with the goal filled in (each role asks for its own details before a mission exists).
+  const [goal, setGoal] = useState("");
+  const [routing, setRouting] = useState<{ state: "routing" | "routed" | "error"; text: string; decision?: RouteDecision } | null>(null);
+  const startGoal = async () => {
+    const text = goal.trim();
+    if (!text || routing?.state === "routing") return;
+    setRouting({ state: "routing", text: "Routing your goal…" });
+    try {
+      const [decision] = await Promise.all([api.route(text), new Promise((r) => window.setTimeout(r, reduced ? 0 : 900))]);
+      const matched = decision.matched.length ? ` (matched: ${decision.matched.slice(0, 3).join(", ")})` : "";
+      setRouting({ state: "routed", text: `${decision.role_name} takes this${matched}. Opening its form…`, decision });
+      window.setTimeout(() => go("roles", decision.role_id, { goal: text }), reduced ? 300 : 1100);
+    } catch (e) {
+      setRouting({ state: "error", text: e instanceof Error ? e.message : String(e) });
+    }
+  };
 
   // Progress and ETA for the focused mission: fast while it runs, slow otherwise.
   const running = focus?.status === "RUNNING";
@@ -219,8 +258,10 @@ export default function Deck() {
   }, [running]);
 
   const replayCore = demo.playing ? coreFromLive(live) : unfolding && fresh ? "thinking" : coreFromLive(live);
-  const core: CoreState = replayCore ?? summary.core;
-  const coreReason = replayCore ? `DEMO replay: agents ${replayCore === "thinking" ? "working" : replayCore}` : summary.reason;
+  const charging = routing?.state === "routing" || routing?.state === "routed";
+  const core: CoreState = charging ? "thinking" : (replayCore ?? summary.core);
+  const agentsNow = `agents ${replayCore === "thinking" ? "working" : replayCore}`;
+  const coreReason = charging && routing ? routing.text : replayCore ? (demo.playing ? `DEMO replay: ${agentsNow}` : `Replaying the latest run: ${agentsNow}`) : summary.reason;
   const modes = useMemo(() => Object.fromEntries(STATIONS.map((s) => [s.id, stationMode(s, deck.health)])), [deck.health]);
 
   const why = !hasWebgl
@@ -249,11 +290,45 @@ export default function Deck() {
           <Button variant={demo.playing ? "ghost" : "primary"} className="px-3 py-1.5 text-xs" onClick={() => (demo.playing ? demo.stop() : demo.play())}>
             {demo.playing ? `Stop demo (${demo.progress}%)` : "▶ Play demo mission"}
           </Button>
+          <Button className="px-3 py-1.5 text-xs" aria-pressed={sound.on} onClick={sound.toggle} title="Subtle sound cues for tool calls, finished steps and approvals (off by default)">
+            {sound.on ? "Sound on" : "Sound off"}
+          </Button>
           <Button className="px-3 py-1.5 text-xs" aria-pressed={mode === "2d"} disabled={!hasWebgl} onClick={() => setMode(mode === "3d" ? "2d" : "3d")} title={hasWebgl ? "Switch between the 3D and 2D deck (remembered)" : "WebGL is not available"}>
             {mode === "3d" ? "Switch to 2D" : "Switch to 3D"}
           </Button>
         </div>
       </ScreenTitle>
+
+      <form
+        className="mb-4 flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void startGoal();
+        }}
+      >
+        <label htmlFor="deck-goal" className="sr-only">
+          Give the crew a goal
+        </label>
+        <input
+          id="deck-goal"
+          value={goal}
+          onChange={(e) => {
+            setGoal(e.target.value);
+            if (routing?.state === "error") setRouting(null);
+          }}
+          placeholder="Give the crew a goal, e.g. “Plan a 3-day trip to Jaipur under 15000”"
+          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/40 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan/60 focus:outline-none"
+          autoComplete="off"
+        />
+        <Button type="submit" variant="primary" className="px-4 py-2.5 text-sm" disabled={!goal.trim() || routing?.state === "routing"}>
+          {routing?.state === "routing" ? "Charging…" : "Start →"}
+        </Button>
+        {routing && (
+          <p role="status" className={`w-full text-xs ${routing.state === "error" ? "text-rose-300" : "text-slate-400"}`}>
+            {routing.state === "error" ? `No role can take this goal yet: ${routing.text}` : routing.text}
+          </p>
+        )}
+      </form>
 
       <div className="glass relative h-[66vh] min-h-[480px] overflow-hidden rounded-3xl">
         {show3d ? (
@@ -270,13 +345,16 @@ export default function Deck() {
                 crew={{
                   agents,
                   graph: focus && !demo.playing ? { tasks: focus.tasks, revealed } : null,
-                  focusAgent: hero?.agentId ?? null,
+                  focusAgent: hero?.agentId ?? selected,
                   roles: deck.roles.map((r) => ({ id: r.id, name: r.name })),
                   live,
                   modes,
                   hovered: hover?.id ?? null,
                   onHover: (id, at) => setHover(id && at ? { id, ...at } : null),
-                  onSelect: (id) => setHover((h) => (h?.id === id ? null : h)),
+                  onSelect: (id) => {
+                    setHover((h) => (h?.id === id ? null : h));
+                    setSelected((s) => (s === id ? null : id));
+                  },
                 }}
               />
             </Suspense>
@@ -401,6 +479,10 @@ export default function Deck() {
         {reduced && show3d && <div className="absolute left-4 top-24 font-mono text-[10px] uppercase tracking-widest text-slate-500">Reduced motion: still view</div>}
       </div>
 
+      {selected && byId.get(selected) && (
+        <AgentDrawer agent={byId.get(selected)!} roleName={roleName(byId.get(selected)!.role)} mission={demo.playing ? null : (focus ?? null)} demo={demo.playing} onClose={() => setSelected(null)} />
+      )}
+
       <div className="sr-only" role="status" aria-live="polite">
         {live.announcement ?? `Mission Engine ${summary.core}. ${summary.reason}`}
       </div>
@@ -451,7 +533,7 @@ export default function Deck() {
                 return (
                 <li key={agent.id} className="flex items-center gap-3 py-2 text-sm">
                   {ring ? <RingTimer fraction={ring.fraction} color={ring.color} label={`${agent.id}: ${ring.text}`} /> : <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center"><span className="h-2 w-2 rounded-full" style={{ background: STATUS_DOT[status] }} /></span>}
-                  <span className="w-36 shrink-0 truncate font-mono text-xs" style={{ color: accentOf(agent.role) }}>{agent.id}</span>
+                  <button type="button" onClick={() => setSelected(agent.id)} className="w-36 shrink-0 truncate text-left font-mono text-xs hover:underline" style={{ color: accentOf(agent.role) }}>{agent.id}</button>
                   <span className="w-28 shrink-0 text-xs text-slate-400">{STATUS_LABEL[status]}{state?.station ? ` · ${STATIONS.find((s) => s.id === state.station)?.label}` : ""}</span>
                   <span className="min-w-0 flex-1 truncate text-slate-200">{state?.step}</span>
                   {ring && <span className="hidden shrink-0 font-mono text-[10px] text-slate-500 sm:inline">{ring.text}</span>}
@@ -466,6 +548,9 @@ export default function Deck() {
         </Panel>
         </div>
         <div className="space-y-6">
+          <Panel title="Live activity">
+            <ActivityFeed items={activity} roleOf={(id) => byId.get(id)?.role ?? ""} onAgent={setSelected} />
+          </Panel>
           <Panel title="Crew">
             <ul className="space-y-1.5">
               {deck.roles.map((role) => (

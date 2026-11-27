@@ -129,15 +129,20 @@ content task does not mean software tests ran or claims were independently verif
 
 ## Screenshots and demonstrations
 
-> **Screenshot gallery pending — no application captures are currently tracked.**
-> The graphics above illustrate the architecture; they do not show the actual UI.
+Real captures of the **Agent Command Deck** in Mission Control, taken from the isolated
+**offline demo** (fixture data, no keys, nothing personal) by
+[`frontend/control/scripts/capture.mjs`](frontend/control/scripts/capture.mjs). Agent quality with
+real models is not validated by these images. See the [Deck guide](docs/deck.md).
 
-| Capture to add            | What it should demonstrate                                              |
-| ------------------------- | ----------------------------------------------------------------------- |
-| Mission Control dashboard | Explicit offline-demo label, profile selector and persisted missions    |
-| Developer mission review  | Agent assignments, dependency graph, tested diff and actual test report |
-| Creator artifact review   | Source-linked script and optional graphic thumbnail                     |
-| Student study bundle      | Evidence, summarized notes, quiz and separate answer key                |
+![Agent Command Deck: crew, tool stations and a trip mission waiting for approval](docs/images/screens/deck-trip.jpg)
+
+| Approval moment (exact evidence, hold to approve) | Honest timeline (waits for you never estimated) |
+| --- | --- |
+| ![Approval card](docs/images/screens/approval.jpg) | ![Timeline](docs/images/screens/timeline.jpg) |
+| **Scheduler: timetable and coverage** | **Mail: inbox lanes** |
+| ![Scheduler showcase](docs/images/screens/showcase-scheduler.jpg) | ![Mail showcase](docs/images/screens/showcase-mail.jpg) |
+| **Shopping: ranked picks** | **Home: devices and proposals** |
+| ![Shopping showcase](docs/images/screens/showcase-shopping.jpg) | ![Home showcase](docs/images/screens/showcase-home.jpg) |
 
 Follow the [offline walkthrough](docs/getting-started.md#offline-demo-without-a-model)
 for a reproducible demonstration with isolated history and labelled fixture output.
@@ -247,7 +252,7 @@ lives in [`frontend/control`](frontend/control/README.md). See [Food & Groceries
 [agent activity and site hand-offs](docs/activity.md) and the
 [5-minute demo script](docs/demo-script.md). Build it with
 `npm --prefix frontend/control install` and `npm --prefix frontend/control run build`, then
-open `/app/control/` on the running server.
+open `/app/control/` on the running server. The [Agent Command Deck](docs/deck.md) (`#/deck`) is its live 3D view.
 
 **Offline demo means scripted generation with zero model calls.** Developer tools
 still perform real scratch patch checks and tests. Ignored `.agentos/demo/` data

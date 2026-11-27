@@ -15,12 +15,11 @@ titles/descriptions and README alt text. Essential information is repeated as
 native Markdown so it remains readable on narrow screens.
 
 The hero is a **concept illustration**, not a capture of Mission Control.
-No application screenshots are currently tracked. Useful future captures are:
 
-1. Mission Control dashboard with the explicit offline-demo label and role selector.
-2. Developer task graph and tested diff/report awaiting human review.
-3. Creator sourced script and locally rendered thumbnail review.
-4. Student source evidence, notes, quiz and separate answer key.
+`screens/` holds real application captures of the Agent Command Deck, taken only
+from the isolated offline demo (`agentos serve --demo`, fixture data) by
+`frontend/control/scripts/capture.mjs`, which refuses non-demo servers and never
+approves or rejects anything. JPEG, 1440 px wide, about 600 KB in total.
 
 Use actual application captures, remove sensitive local paths/data, and state
 the execution mode. Do not turn illustrations into purported screenshots.

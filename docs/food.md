@@ -48,8 +48,29 @@ The engine's approvals carry only approve/deny, so the choice happens **before**
 `cart_matches_recipe`, `links_on_your_site`, `prices_have_a_source`, `within_budget`
 (over budget is flagged, not hidden) and `nothing_ordered`.
 
-After you approve, Mission Control shows "Open on Blinkit ↗" per item (new tab, no
-referrer). "Build cart in your browser" stays disabled with the site's own reason: see
+## Best store and the shopping run
+
+Without a chosen or saved store (or with `site: "auto"`), the cart **compares the grocery
+stores** for this list and uses the best:
+
+- **Price:** each missing item is searched per store with `product_search` restricted to
+  that store's domain, from web search results only (`snippets_only`; the store's own pages
+  are never opened, as their terms forbid bots). Needs a Firecrawl or Tavily key; offline
+  it uses labelled sample prices.
+- **Popularity and reviews:** each store's public Google Play rating and number of ratings,
+  stored with source and date in `packages/sites.json` (Instamart uses the Swiggy app).
+- **Score:** 40% price (index 1.0 = cheapest for every item found), 25% items found, 20%
+  rating, 15% number of ratings (log scale). A store without a search link cannot host a
+  shopping run and ranks last.
+
+The contract recomputes every score from the registry's ratings, re-ranks the comparison and
+requires the cart to use the first store; the review checks every link on that store.
+
+**After you approve**, the chosen store opens in a new tab with your first item already
+searched (opened during your approve press so the browser allows it; closed again if the
+approval fails), and Mission Control shows the **shopping run**: one tap opens the next item
+searched on that store and copies its quantity, and you tick items off. AgentOS never fills a
+cart, orders or pays; you add to cart and check out yourself. "Build cart in your browser" stays disabled with the site's own reason: see
 [assisted browsing](activity.md#assisted-browsing).
 
 ## Data sources

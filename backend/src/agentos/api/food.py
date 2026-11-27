@@ -24,7 +24,7 @@ from agentos.services.food_planning import check_request, compile_food
 from agentos.services.missions import MissionService
 from agentos.services.registry import AgentRegistry
 
-DEFAULT_SITE = "blinkit"
+DEFAULT_SITE = AUTO_SITE  # no store chosen or saved: compare and pick the best
 
 
 class SuggestRequest(Definition):

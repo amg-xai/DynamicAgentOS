@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ShoppingRun, StoreComparison } from "@/food/FoodResult";
 import { AnimatePresence, motion } from "motion/react";
 import { api, get, post, type ActionApproval, type Mission, type MissionEvent, type Task } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
@@ -221,27 +222,11 @@ function FollowUps({ mission }: { mission: Mission }) {
       <div className="text-sm text-slate-500">No device proposals in this plan.</div>
     );
   } else if (mission.planning?.contract === "food_v1") {
-    const cart = outputs("cart") as { site?: string; data_source?: string; lines?: { display: string; quantity: number; unit: string; match_title: string | null; price: number | null; handoff_url: string; searched: boolean }[] };
-    const site = deck.sites.find((x) => x.id === cart.site)?.name ?? cart.site ?? "your store";
-    content = cart.lines?.length ? (
+    const shopping = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("shop") === "1";
+    content = (
       <div className="space-y-3 text-sm">
-        <p className="text-slate-400">
-          Open each item on {site} and check out yourself. AgentOS never adds to a cart, orders or pays.
-          {cart.data_source === "fixture" ? " Prices shown are offline samples, not real." : ""}
-        </p>
-        <ul className="divide-y divide-white/5">
-          {cart.lines.map((line) => (
-            <li key={line.handoff_url} className="flex flex-wrap items-center gap-3 py-2.5">
-              <span className="min-w-0 flex-1 text-slate-200">
-                {line.display} <Mono>{line.quantity} {line.unit}</Mono>
-                {line.match_title && <span className="ml-2 text-xs text-slate-500">{line.match_title} · ₹{line.price}</span>}
-              </span>
-              <a href={line.handoff_url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-amber px-3 py-1.5 text-xs font-bold text-void hover:bg-white">
-                {line.searched ? `Open on ${site}` : `Open ${site}`} ↗
-              </a>
-            </li>
-          ))}
-        </ul>
+        <StoreComparison mission={mission} sites={deck.sites} />
+        <ShoppingRun mission={mission} sites={deck.sites} highlight={shopping} />
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/5">
           <Button disabled title={assisted.data?.reason}>
             Build cart in your browser
@@ -249,8 +234,6 @@ function FollowUps({ mission }: { mission: Mission }) {
           <span className="text-xs text-slate-400">{assisted.data?.reason ?? "Checking whether this site allows automation…"}</span>
         </div>
       </div>
-    ) : (
-      <div className="text-sm text-slate-500">Nothing to buy: you have everything this dish needs.</div>
     );
   } else if (mission.planning?.contract === "exam_prep_v1") {
     const drafts = (outputs("followups").emails ?? []) as { to: string; subject: string }[];

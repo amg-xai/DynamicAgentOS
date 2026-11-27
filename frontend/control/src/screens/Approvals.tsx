@@ -1,6 +1,7 @@
 // The approvals inbox. Approve is always press-and-hold, the exact digest is visible and sent
 // back, and nothing is ever approved automatically.
 import { useState, type ReactNode } from "react";
+import { prepareStoreTab } from "@/food/shopping";
 import { AnimatePresence, motion } from "motion/react";
 import { api, ApiError, type ActionApproval, type Approval, type Mission } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
@@ -99,9 +100,18 @@ function ResultReview({ mission, onDone }: { mission: Mission; onDone: () => voi
               <Decision
                 label="approve result"
                 onApprove={async () => {
-                  const updated = await api.decide(a, mission.version, "approve");
-                  onDone();
-                  return `Result approved: mission is ${updated.status.toLowerCase().replaceAll("_", " ")}`;
+                  // Food: open the store tab now (within your press); it goes to the store
+                  // with the first item searched once the approval is recorded.
+                  const store = prepareStoreTab(mission);
+                  try {
+                    const updated = await api.decide(a, mission.version, "approve");
+                    onDone();
+                    store.approved();
+                    return `Result approved: mission is ${updated.status.toLowerCase().replaceAll("_", " ")}`;
+                  } catch (e) {
+                    store.failed();
+                    throw e;
+                  }
                 }}
                 onDeny={async () => {
                   await api.decide(a, mission.version, "deny");

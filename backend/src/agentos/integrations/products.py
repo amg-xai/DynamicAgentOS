@@ -29,9 +29,11 @@ def parse_price(text: str) -> float | None:
 
 class ProductSearchProvider:
     id: str = "product_search"
-    credential_env: tuple[str, ...] = ("SERPAPI_API_KEY",)
-    # Free mode may use a Tavily key instead; the call decides and fails safely.
-    free_without_credentials: bool = True
+    # Any one key works (SerpAPI, then Firecrawl, then Tavily). Without one, health says so
+    # instead of claiming "ready" and quietly serving fixtures.
+    credential_env: tuple[str, ...] = ("SERPAPI_API_KEY", "FIRECRAWL_API_KEY", "TAVILY_API_KEY")
+    credential_any: bool = True
+    free_without_credentials: bool = False
 
     def __init__(self, http: IntegrationHttpClient) -> None:
         self.http = http
@@ -41,6 +43,10 @@ class ProductSearchProvider:
             raise IntegrationFailure("unsupported_operation")
         if key := secret("SERPAPI_API_KEY"):
             return await self._serpapi(key, params)
+        if key := secret("FIRECRAWL_API_KEY"):
+            from agentos.integrations.firecrawl import product_search
+
+            return await product_search(self.http, key, params)
         if key := secret("TAVILY_API_KEY"):
             return await self._tavily(key, params)
         raise IntegrationFailure("missing_credentials")

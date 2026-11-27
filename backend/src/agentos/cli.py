@@ -28,9 +28,56 @@ def setup_sample(root: Path) -> Path:
     return target
 
 
+LOCAL_MODEL_DIR = Path(".agentos") / "local-model"
+
+
+def provision_local_model(root: Path, model: str, endpoint: str, days: int) -> tuple[Path, Path]:
+    """A fresh request policy and ledger for the local Ollama model, at fixed paths that .env
+    names. The previous pair is kept with a timestamp, never deleted. Run it again when the
+    allowance is used up or the policy expires."""
+    from datetime import UTC, datetime, timedelta
+
+    from agentos.adapters.live_limits import LiveRequestLedger, LiveRequestPolicy
+
+    directory = root / LOCAL_MODEL_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(UTC)
+    stamp = now.strftime("%Y%m%d%H%M%S%f")
+    policy_path, ledger_path = directory / "policy.json", directory / "ledger.sqlite"
+    for path in (policy_path, ledger_path):
+        if path.exists():
+            path.rename(path.with_name(f"{path.stem}-{stamp}{path.suffix}"))
+    policy = LiveRequestPolicy(
+        session_id=f"local_{stamp}",
+        endpoint=endpoint,
+        model=model,
+        expires_at=now + timedelta(days=days),
+        max_requests=26,
+        developer_requests=9,
+        creator_requests=8,
+        student_requests=9,
+        max_output_tokens=4096,
+        max_request_bytes=200_000,
+        provider_spend_control_confirmed=True,
+        spend_control_reference="Local Ollama on this computer (loopback, cloud disabled); "
+        "no paid API is used.",
+    )
+    policy_path.write_text(policy.model_dump_json(indent=2), encoding="utf-8")
+    LiveRequestLedger.initialize(ledger_path, policy)
+    return policy_path, ledger_path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="AgentOS local Mission Control")
-    parser.add_argument("command", choices=("serve", "setup-sample", "doctor", "google-auth"))
+    parser.add_argument(
+        "command", choices=("serve", "setup-sample", "doctor", "google-auth", "local-model")
+    )
+    parser.add_argument(
+        "--model", default="qwen3:8b", help="local-model: installed Ollama model tag"
+    )
+    parser.add_argument(
+        "--days", type=int, default=30, help="local-model: days until the policy expires"
+    )
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--json", action="store_true", help="Print doctor results as JSON")
@@ -82,6 +129,15 @@ def main() -> None:
         parser.error("Port must be between 1 and 65535")
     os.chdir(root)
     load_dotenv(root / ".env", override=False)
+    if args.command == "local-model":
+        if not 1 <= args.days <= 365:
+            parser.error("--days must be between 1 and 365")
+        endpoint = os.environ.get("AGENTOS_MODEL_URL", "http://127.0.0.1:11434")
+        policy, ledger = provision_local_model(root, args.model, endpoint, args.days)
+        print(f"Local model policy for {args.model} at {endpoint}: {policy}")
+        print(f"Request ledger (26 requests, {args.days} days): {ledger}")
+        print("Restart AgentOS to use it. Run this again when the allowance is used up.")
+        return
     if args.command == "doctor":
         report = diagnose(root, demo=args.demo, workflow=args.workflow)
         if args.json:

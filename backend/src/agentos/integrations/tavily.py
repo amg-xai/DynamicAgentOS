@@ -1,4 +1,4 @@
-"""Tavily web search (free tier with a personal key). Results are untrusted data."""
+"""Web research: Tavily or Firecrawl (personal keys, free tiers). Results are untrusted data."""
 
 from typing import Any
 
@@ -10,7 +10,8 @@ SEARCH_URL = "https://api.tavily.com/search"
 
 class TavilyProvider:
     id: str = "web_research"
-    credential_env: tuple[str, ...] = ("TAVILY_API_KEY",)
+    credential_env: tuple[str, ...] = ("TAVILY_API_KEY", "FIRECRAWL_API_KEY")
+    credential_any: bool = True  # either key is enough
     free_without_credentials: bool = False
 
     def __init__(self, http: IntegrationHttpClient) -> None:
@@ -21,6 +22,10 @@ class TavilyProvider:
             raise IntegrationFailure("unsupported_operation")
         key = secret("TAVILY_API_KEY")
         if key is None:
+            if firecrawl_key := secret("FIRECRAWL_API_KEY"):
+                from agentos.integrations.firecrawl import web_search
+
+                return await web_search(self.http, firecrawl_key, params)
             raise IntegrationFailure("missing_credentials")
         body = await self.http.request_json(
             "POST",

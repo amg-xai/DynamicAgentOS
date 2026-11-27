@@ -72,6 +72,23 @@ The current disabled gate means no prompts are transmitted. A future authorized
 local run would transmit instructions, goals, constraints, bounded source/test/
 evidence inputs and schemas to the local runner.
 
+### Everyday local use
+
+1. Install Ollama, pull a model (`ollama pull qwen3:8b`, about 5.2 GB; fits a 6 GB GPU)
+   and set the user environment variable `OLLAMA_NO_CLOUD=1`, then restart Ollama.
+2. In `.env`: `AGENTOS_MODEL_PROVIDER=ollama`, `AGENTOS_MODEL=qwen3:8b`,
+   `AGENTOS_MODEL_URL=http://127.0.0.1:11434`, `AGENTOS_ALLOW_LOCAL_MODELS=1`,
+   `AGENTOS_LIVE_REQUEST_POLICY=.agentos/local-model/policy.json` and
+   `AGENTOS_LIVE_REQUEST_LEDGER=.agentos/local-model/ledger.sqlite`. The research-site chat
+   keeps Groq through `AGENTOS_GROQ_MODEL`.
+3. Run `python -m agentos local-model --model qwen3:8b --days 30`. It writes a fresh policy
+   (26 requests, up to 365 days) and ledger at those paths and keeps the previous pair with a
+   timestamp. Run it again when the allowance is used up, then restart AgentOS.
+
+Measured on an RTX 3050 6 GB laptop: `qwen3:4b` produced schema-valid plans but wired them
+incorrectly; `qwen3:8b` planned and ran Creator and Student end to end. Developer plans,
+whose graph is larger, were still rejected by the plan contract. Quality is not validated.
+
 ### Decoding hints for small local models
 
 Two request-side hints help small models finish structured output; neither loosens any check:

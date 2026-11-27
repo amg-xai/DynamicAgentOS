@@ -1,0 +1,38 @@
+"""`agentos local-model` provisioning and the site chat keeping Groq beside a local model."""
+
+from pathlib import Path
+
+import pytest
+
+from agentos.adapters.groq_adapter import DEFAULT_GROQ_MODEL, GroqAgentEngine
+from agentos.adapters.live_limits import LiveRequestLedger, LiveRequestPolicy
+from agentos.cli import provision_local_model
+
+
+def test_provisioning_writes_a_valid_pair_and_keeps_the_old_one(tmp_path: Path) -> None:
+    policy_path, ledger_path = provision_local_model(
+        tmp_path, "qwen3:8b", "http://127.0.0.1:11434", 30
+    )
+    policy = LiveRequestPolicy.model_validate_json(policy_path.read_bytes())
+    policy.check("http://127.0.0.1:11434", "qwen3:8b")
+    LiveRequestLedger(ledger_path, policy).validate()
+    assert policy.max_requests == 26
+    provision_local_model(tmp_path, "qwen3:8b", "http://127.0.0.1:11434", 30)
+    kept = sorted(p.name for p in policy_path.parent.iterdir())
+    assert kept.count("policy.json") == 1 and len([k for k in kept if k.startswith("policy-")]) == 1
+    assert len([k for k in kept if k.startswith("ledger-")]) == 1
+
+
+def test_site_chat_keeps_its_groq_model_beside_a_local_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AGENTOS_MODEL_PROVIDER", "ollama")
+    monkeypatch.setenv("AGENTOS_MODEL", "qwen3:8b")
+    monkeypatch.delenv("AGENTOS_GROQ_MODEL", raising=False)
+    assert GroqAgentEngine(api_key="k").model == DEFAULT_GROQ_MODEL
+    monkeypatch.setenv("AGENTOS_GROQ_MODEL", "llama-3.3-70b-versatile")
+    assert GroqAgentEngine(api_key="k").model == "llama-3.3-70b-versatile"
+    monkeypatch.setenv("AGENTOS_MODEL_PROVIDER", "groq")
+    monkeypatch.delenv("AGENTOS_GROQ_MODEL")
+    monkeypatch.setenv("AGENTOS_MODEL", "openai/gpt-oss-20b")
+    assert GroqAgentEngine(api_key="k").model == "openai/gpt-oss-20b"

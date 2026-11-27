@@ -68,5 +68,5 @@ Open one link: it lands on Blinkit's search for that item. You check out yoursel
 
 ## What not to claim
 
-Offline prices are samples, not real. Live prices need `SERPAPI_API_KEY` or
-`TAVILY_API_KEY`. Dish quality depends on the curated 17-dish catalogue.
+Offline prices are samples, not real. Live prices need `SERPAPI_API_KEY`,
+`FIRECRAWL_API_KEY` or `TAVILY_API_KEY`. Dish quality depends on the curated 17-dish catalogue.

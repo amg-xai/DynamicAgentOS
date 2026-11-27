@@ -23,10 +23,10 @@ value vs budget (40) + rating (30) + review volume (15) + nice-to-haves (15).
 | Mode | Source |
 | --- | --- |
 | `offline` (default) | Scripted sample catalogue, labelled "not real prices" |
-| `free` | Tavily search with prices extracted from snippets (`TAVILY_API_KEY`), labelled "from snippet" |
-| `live` | SerpAPI Google Shopping (`SERPAPI_API_KEY`, free tier available) |
+| `free` / `live` | The first key you set, in this order: SerpAPI Google Shopping (`SERPAPI_API_KEY`); Firecrawl search with each page's price extracted (`FIRECRAWL_API_KEY`, labelled "page" or "from snippet"; uses Firecrawl credits); Tavily with prices from snippets (`TAVILY_API_KEY`) |
 
-Set `AGENTOS_PRODUCT_SEARCH_MODE`. Failures fall back to a labelled cached or sample
+Set `AGENTOS_PRODUCT_SEARCH_MODE`. Without any key, health reports `missing_credentials`
+(it no longer claims "ready"). Offers without a readable price are dropped, never guessed. Failures fall back to a labelled cached or sample
 result. You can always add products yourself as `candidates` (title, price, url, specs).
 
 **Price history** is what AgentOS itself observed in earlier *live* shopping missions,

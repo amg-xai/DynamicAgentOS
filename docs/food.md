@@ -57,7 +57,7 @@ referrer). "Build cart in your browser" stays disabled with the site's own reaso
 | Mode | Prices |
 | --- | --- |
 | `offline` (default) | Sample grocery listings, labelled "offline sample prices, not real" |
-| `free` / `live` | `product_search` (Tavily / SerpAPI), as for [Shopping](shopping.md) |
+| `free` / `live` | `product_search` (SerpAPI / Firecrawl / Tavily), as for [Shopping](shopping.md) |
 
 Status: offline behaviour is tested end to end. Live grocery pricing quality and the
 catalogue's coverage of real kitchens are not yet validated.

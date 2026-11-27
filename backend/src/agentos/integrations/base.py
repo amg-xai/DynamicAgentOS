@@ -149,7 +149,8 @@ class IntegrationGateway:
     def _configured(self) -> bool:
         if self.mode == IntegrationMode.FREE and self.live.free_without_credentials:
             return True
-        return all(secret(name) for name in self.live.credential_env)
+        present = [bool(secret(name)) for name in self.live.credential_env]
+        return any(present) if getattr(self.live, "credential_any", False) else all(present)
 
     def health(self) -> ProviderHealth:
         mode = self.mode
@@ -164,11 +165,14 @@ class IntegrationGateway:
             )
         if not self._configured():
             missing = [name for name in names if not secret(name)]
+            either = getattr(self.live, "credential_any", False)
             return ProviderHealth(
                 provider=self.id,
                 mode=mode,
                 status="missing_credentials",
-                detail="Set " + ", ".join(missing) + "; using fixtures until then.",
+                detail=("Set one of " if either else "Set ")
+                + ", ".join(missing)
+                + "; using fixtures until then.",
                 credentials=names,
             )
         return ProviderHealth(

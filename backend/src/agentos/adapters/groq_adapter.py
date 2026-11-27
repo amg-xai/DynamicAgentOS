@@ -35,7 +35,13 @@ class GroqAgentEngine:
         self.api_key = (
             api_key or os.environ.get("GROQ_API_KEY") or os.environ.get("AGENTOS_MODEL_KEY") or ""
         ).strip()
-        self.model = model or os.environ.get("AGENTOS_MODEL") or DEFAULT_GROQ_MODEL
+        # The site chat keeps Groq even when Mission Control's AGENTOS_MODEL is a local model.
+        shared = (
+            os.environ.get("AGENTOS_MODEL")
+            if os.environ.get("AGENTOS_MODEL_PROVIDER", "groq") == "groq"
+            else None
+        )
+        self.model = model or os.environ.get("AGENTOS_GROQ_MODEL") or shared or DEFAULT_GROQ_MODEL
         self.tools = tools or DynamicTools()
 
     def _salvage_failed_tool_call(self, raw: str) -> dict[str, Any] | None:

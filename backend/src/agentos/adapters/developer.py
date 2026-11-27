@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from agentos.adapters.edits import EDIT_RULES, diff_from_edits, edit_agent
 from agentos.adapters.local_tools import LocalWorkspaceTools, MethodTool
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.domain.agents import (
@@ -160,7 +161,19 @@ class DeveloperExecutor:
                 "source, not an incremental patch on previous_diff. Preserve the original goal "
                 "and constraints; do not weaken tests or change scope."
             )
-        outputs = await self.model.generate(agent, enriched)
+        if kind == "developer_patch" and getattr(self.model, "prefers_edits", False):
+            # Local models: ask for find/replace edits and build the diff in code.
+            enriched["patch_rules"] = enriched["patch_rules"].replace(
+                "Return a unified git diff with a/ and b/ file headers and accurate hunk counts.",
+                EDIT_RULES,
+            )
+            edited = await self.model.generate(edit_agent(agent), enriched)
+            outputs = {
+                "diff": diff_from_edits(source["files"], edited["edits"]),
+                "summary": edited["summary"],
+            }
+        else:
+            outputs = await self.model.generate(agent, enriched)
         artifacts: tuple[ArtifactDraft, ...]
         if kind == "developer_patch":
             await self.tools.execute("git", agent, self.role, {"diff": outputs["diff"]}, context)

@@ -1,5 +1,7 @@
 """Structured model planning, using a manifest-loaded planner and capability catalog."""
 
+from typing import Any
+
 from agentos.domain.agents import StructuredGenerator
 from agentos.domain.creator_planning import CreatorPlan, CreatorThumbnailPlan
 from agentos.domain.missions import MissionValidationError
@@ -7,6 +9,54 @@ from agentos.domain.student_planning import StudentPlan
 from agentos.domain.workspace import CreatorMissionCreate, StudentMissionCreate, WorkspaceSettings
 from agentos.services.planning import DeveloperPlan, developer_kind, registered_planner
 from agentos.services.registry import AgentRegistry
+
+
+def example_developer_plan(candidates: list[dict[str, Any]]) -> dict[str, Any]:
+    """A valid plan's wiring with the registered agent ids, for the model to follow.
+
+    The Developer graph is fixed by its contract (baseline, investigation, issue, patch, tested
+    review sharing the same evidence); only the investigations and objectives vary. Showing it
+    is far clearer for small models than prose. The plan is still validated in full.
+    """
+    ids = {c["capability"]: c["id"] for c in reversed(candidates)}
+
+    def bind(key: str, task: str, output: str) -> dict[str, str]:
+        return {"input_key": key, "task_id": task, "output_key": output}
+
+    return {
+        "note": "Copy this wiring exactly; write your own titles and objectives. To add up to "
+        "3 more investigations, insert them after 'investigate', each binding "
+        "context from the previous investigation's findings, and let 'issue' and 'patch' take "
+        "findings from the last one. Never add other tasks: 'verify' is the final review.",
+        "tasks": [
+            {"id": "baseline", "title": "Record the current test results",
+             "agent_id": ids.get("developer_baseline"), "objective": "Run the tests unchanged",
+             "dependencies": [], "bindings": [], "review_required": False},
+            {"id": "investigate", "title": "Find the cause",
+             "agent_id": ids.get("developer_investigate"), "objective": "Read the selected files",
+             "dependencies": [], "bindings": [], "review_required": False},
+            {"id": "issue", "title": "Specify the issue",
+             "agent_id": ids.get("developer_issue"), "objective": "State the bounded problem",
+             "dependencies": ["investigate", "baseline"],
+             "bindings": [bind("findings", "investigate", "findings"),
+                          bind("baseline_summary", "baseline", "baseline_summary")],
+             "review_required": False},
+            {"id": "patch", "title": "Write the fix",
+             "agent_id": ids.get("developer_patch"), "objective": "Propose a minimal diff",
+             "dependencies": ["investigate", "baseline", "issue"],
+             "bindings": [bind("findings", "investigate", "findings"),
+                          bind("baseline_summary", "baseline", "baseline_summary"),
+                          bind("issue", "issue", "issue")],
+             "review_required": False},
+            {"id": "verify", "title": "Test the fix for your review",
+             "agent_id": ids.get("developer_test"), "objective": "Run the tests on the patch",
+             "dependencies": ["patch", "baseline", "issue"],
+             "bindings": [bind("diff", "patch", "diff"),
+                          bind("baseline_report", "baseline", "baseline_report"),
+                          bind("issue", "issue", "issue")],
+             "review_required": True},
+        ],
+    }  # fmt: skip
 
 
 class StructuredDeveloperPlanner:
@@ -43,6 +93,7 @@ class StructuredDeveloperPlanner:
                 "goal": goal,
                 "agents": candidates,
                 "selected_files": self.workspace.files,
+                "example_plan": example_developer_plan(candidates),
                 "boundaries": "5-8 tasks: one baseline with no dependencies, 1-4 investigations, "
                 "one issue, one patch and one final tested human review. Every dependency supplies "
                 "an input binding. Investigation may bind context from findings. Issue binds "

@@ -68,6 +68,7 @@ def is_plan(schema: dict[str, Any]) -> bool:
 class OllamaExecutor(ResponsesExecutor):
     provider_name = "ollama"
     request_path = "/api/chat"
+    prefers_edits = True  # Developer patches: find/replace edits, diff built in code
 
     async def preflight(self, client: httpx.AsyncClient) -> None:
         await self.local_model_preflight(client, "completion")

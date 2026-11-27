@@ -86,8 +86,21 @@ evidence inputs and schemas to the local runner.
    timestamp. Run it again when the allowance is used up, then restart AgentOS.
 
 Measured on an RTX 3050 6 GB laptop: `qwen3:4b` produced schema-valid plans but wired them
-incorrectly; `qwen3:8b` planned and ran Creator and Student end to end. Developer plans,
-whose graph is larger, were still rejected by the plan contract. Quality is not validated.
+incorrectly; `qwen3:8b` planned and ran Creator, Student and Developer end to end. On the
+bundled Calculator sample the Developer mission found the bug, wrote the issue, patched
+`add` and the real tests passed, ending at your review. Quality is not validated beyond that.
+
+Two things make Developer work with a small local model:
+
+- **A worked example plan.** The Developer planner also receives `example_plan`: the contract's
+  exact wiring (baseline, investigation, issue, patch, tested review) with the registered agent
+  ids. The model copies the wiring and writes its own objectives; the plan is still validated
+  in full, and a test proves the example itself passes the contract.
+- **Edits instead of hand-written diffs.** Local models return find-and-replace edits for the
+  patch (`file`, `find`, `replace`; the snippet must occur exactly once). AgentOS applies them
+  to the supplied sources and builds the unified diff with difflib, so hunk headers are always
+  right. The diff then goes through the same git scope check, protected-file rules and tests.
+  Cloud models still write the diff directly.
 
 ### Decoding hints for small local models
 

@@ -7,8 +7,14 @@ from typing import Any
 import pytest
 
 from agentos.adapters.manifests import load_registry
-from agentos.adapters.planning import StructuredCreatorPlanner, StructuredStudentPlanner
-from agentos.domain.workspace import CreatorMissionCreate, StudentMissionCreate
+from agentos.adapters.planning import (
+    StructuredCreatorPlanner,
+    StructuredDeveloperPlanner,
+    StructuredStudentPlanner,
+)
+from agentos.domain.workspace import CreatorMissionCreate, StudentMissionCreate, WorkspaceSettings
+from agentos.services.execution import ExecutorRegistry
+from agentos.services.planning import DeveloperPlan, compile_plan
 
 REGISTRY = load_registry(Path(__file__).resolve().parents[2] / "packages")
 
@@ -58,3 +64,44 @@ def test_creator_research_is_offered_only_with_sources() -> None:
         }
     )
     assert "creator_research" in offered(planner, sourced, recorder)
+
+
+def developer_example(recorder: Recorder) -> dict[str, Any]:
+    workspace = WorkspaceSettings(
+        name="Calculator",
+        repository=Path(__file__).resolve().parents[2] / "samples" / "calculator",
+        files=("calculator.py",),
+        test_commands=(("python", "-m", "unittest"),),
+    )
+    with pytest.raises(Captured):
+        asyncio.run(StructuredDeveloperPlanner(recorder, REGISTRY, workspace).plan("Fix add"))
+    return recorder.inputs["example_plan"]
+
+
+def compiles(tasks: list[dict[str, Any]]) -> None:
+    executors = ExecutorRegistry()
+    for agent in REGISTRY.role_agents("developer"):
+        executors.register_agent(agent.id, object())  # type: ignore[arg-type]
+    plan = DeveloperPlan(rationale="r", constraints=("Keep tests",), tasks=tasks)  # type: ignore[arg-type]
+    planner = REGISTRY.agent("developer_planner").id
+    compile_plan("Fix add", plan, planner, REGISTRY, executors)
+
+
+def test_the_developer_example_plan_passes_the_real_contract() -> None:
+    example = developer_example(Recorder())
+    compiles(example["tasks"])
+    # The variant the note describes: a second investigation chained by context.
+    tasks = [dict(t) for t in example["tasks"]]
+    second = {
+        **tasks[1],
+        "id": "investigate_more",
+        "dependencies": ["investigate"],
+        "bindings": [{"input_key": "context", "task_id": "investigate", "output_key": "findings"}],
+    }
+    for task in tasks[2:4]:
+        task["dependencies"] = ["investigate_more", *task["dependencies"][1:]]
+        task["bindings"] = [
+            {**b, "task_id": "investigate_more"} if b["input_key"] == "findings" else b
+            for b in task["bindings"]
+        ]
+    compiles([*tasks[:2], second, *tasks[2:]])

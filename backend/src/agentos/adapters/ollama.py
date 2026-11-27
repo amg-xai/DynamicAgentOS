@@ -6,8 +6,17 @@ from typing import Any
 
 import httpx
 
-from agentos.adapters.provider import ModelSettings, ProviderFailure, ResponsesExecutor
+from agentos.adapters.provider import (
+    ModelSettings,
+    ProviderAuthenticationFailure,
+    ProviderFailure,
+    ProviderRateLimitFailure,
+    ResponsesExecutor,
+)
 from agentos.domain.agents import AgentDefinition
+from agentos.services.live_text import HUB, TARGET
+
+MAX_STREAM_BYTES = 2_000_000
 
 # Small local models follow the decoding grammar but not every schema keyword (Ollama does not
 # enforce maxLength), and they reason inside the first free-text field until the token budget
@@ -112,7 +121,7 @@ class OllamaExecutor(ResponsesExecutor):
                 },
             ],
             "format": decoding_schema(agent.output_schema),
-            "stream": False,
+            "stream": TARGET.get() is not None,
             "think": False,
             "truncate": False,
             "shift": False,
@@ -123,6 +132,56 @@ class OllamaExecutor(ResponsesExecutor):
                 "num_ctx": self.settings.local_context_tokens,
             },
         }
+
+    async def request_json(
+        self, client: httpx.AsyncClient, method: str, path: str, **kwargs: Any
+    ) -> dict[str, Any]:
+        target = TARGET.get()
+        if path != self.request_path or target is None:
+            return await super().request_json(client, method, path, **kwargs)
+        mission_id, task_id, _ = target
+        content, last, received = [], None, 0
+        buffer = b""
+        async with client.stream(method, self.settings.base_url + path, **kwargs) as response:
+            if response.status_code in {401, 403}:
+                raise ProviderAuthenticationFailure("Provider authentication failed")
+            if response.status_code == 429:
+                raise ProviderRateLimitFailure("Provider rate limit reached")
+            if response.status_code != 200:
+                raise ProviderFailure("Provider request failed")
+            async for chunk in response.aiter_bytes():
+                received += len(chunk)
+                if received > MAX_STREAM_BYTES:
+                    raise ProviderFailure("Provider response exceeds the response limit")
+                buffer += chunk
+                *lines, buffer = buffer.split(b"\n")
+                for line in lines:
+                    last = self._stream_line(line, content, mission_id, task_id) or last
+        if buffer.strip():
+            last = self._stream_line(buffer, content, mission_id, task_id) or last
+        if last is None:
+            raise ProviderFailure("Ollama returned no completed local structured result")
+        # The same envelope a non-streaming reply has, so every result check still applies.
+        message = dict(last.get("message") or {})
+        message["content"] = "".join(content)
+        return {**last, "message": message}
+
+    def _stream_line(
+        self, line: bytes, content: list[str], mission_id: str, task_id: str
+    ) -> dict[str, Any] | None:
+        if not line.strip():
+            return None
+        item = json.loads(line, parse_constant=self._reject_constant)
+        if not isinstance(item, dict):
+            raise ProviderFailure("Provider returned a non-object envelope")
+        if item.get("error"):
+            raise ProviderFailure("Ollama returned no completed local structured result")
+        message = item.get("message")
+        piece = message.get("content") if isinstance(message, dict) else None
+        if isinstance(piece, str) and piece:
+            content.append(piece)
+            HUB.append(mission_id, task_id, piece)
+        return item if item.get("done") is True else None
 
     def result_text(self, result: dict[str, Any]) -> str:
         message = result.get("message", {})

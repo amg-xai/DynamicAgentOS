@@ -1,7 +1,9 @@
 """Server-Sent Events: a mission's event log, pushed as it is written.
 
-Same origin only (the app's middleware rejects foreign origins), read-only, and it
-carries nothing that `GET /missions/{id}/events` does not already return.
+Same origin only (the app's middleware rejects foreign origins) and read-only. Logged events
+carry nothing that `GET /missions/{id}/events` does not already return. Optional
+`live_text` events (no id, never persisted) show what a model is writing right now; they
+are never a result.
 """
 
 import asyncio
@@ -36,7 +38,8 @@ async def mission_stream(
     load_events: Callable[[int, int], Awaitable[list[MissionEvent]]],
     load_state: Callable[[], Awaitable[tuple[MissionStatus, bool]]],
     disconnected: Callable[[], Awaitable[bool]],
-    poll_seconds: float = 0.5,
+    load_live: Callable[[dict[str, tuple[int, str]]], list[dict[str, object]]] | None = None,
+    poll_seconds: float = 0.25,
     idle_seconds: float = 120.0,
     max_seconds: float = 900.0,
     heartbeat_seconds: float = 15.0,
@@ -50,10 +53,14 @@ async def mission_stream(
     """
     started = last_activity = last_beat = clock()
     cursor = after
+    seen: dict[str, tuple[int, str]] = {}
     yield "retry: 2000\n\n"
     while True:
         if await disconnected():
             return
+        for live in load_live(seen) if load_live else ():
+            last_activity = clock()
+            yield sse("live_text", json.dumps(live))
         while True:
             batch = await load_events(cursor, PAGE)
             for event in batch:
@@ -70,6 +77,8 @@ async def mission_stream(
             for event in await load_events(cursor, PAGE):
                 cursor = event.sequence
                 yield sse("mission_event", event.model_dump_json(), event.sequence)
+            for live in load_live(seen) if load_live else ():
+                yield sse("live_text", json.dumps(live))
             yield sse("end", json.dumps({"status": status.value, "last": cursor}))
             return
         if now - last_activity >= idle_seconds or now - started >= max_seconds:

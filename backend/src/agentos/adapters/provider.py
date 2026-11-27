@@ -160,7 +160,19 @@ class ResponsesExecutor:
     async def execute(
         self, agent: AgentDefinition, inputs: dict[str, Any], context: ExecutionContext
     ) -> AgentResult:
-        return AgentResult(outputs=await self.generate(agent, inputs))
+        from agentos.services.live_text import HUB, TARGET
+
+        target = (context.mission_id, context.task_id, agent.id)
+        token = TARGET.set(target)
+        HUB.open(*target)
+        ok = False
+        try:
+            outputs = await self.generate(agent, inputs)
+            ok = True
+            return AgentResult(outputs=outputs)
+        finally:
+            TARGET.reset(token)
+            HUB.close(context.mission_id, context.task_id, ok)
 
     async def generate(self, agent: AgentDefinition, inputs: dict[str, Any]) -> dict[str, Any]:
         if self._transport is None and not self.settings.generation_authorized():

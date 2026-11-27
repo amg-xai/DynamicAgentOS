@@ -113,6 +113,7 @@ from agentos.services.exam_prep_planning import xr_kind
 from agentos.services.execution import ExecutorRegistry
 from agentos.services.food_planning import food_kind
 from agentos.services.home_planning import home_agents, home_kind
+from agentos.services.live_text import HUB as LIVE_TEXT
 from agentos.services.mail_planning import mail_agents, mail_kind
 from agentos.services.memory import SemanticMemory
 from agentos.services.missions import MissionService
@@ -1281,6 +1282,7 @@ def create_app(
                 load_events=load_events,
                 load_state=load_state,
                 disconnected=request.is_disconnected,
+                load_live=lambda seen: LIVE_TEXT.deltas(mission_id, seen),
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},

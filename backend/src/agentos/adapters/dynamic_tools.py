@@ -536,19 +536,20 @@ class DynamicTools:
             except Exception as e2:
                 return {"status": "error", "error": f"Failed to launch '{app_name}': {str(e2)}"}
 
-    def plan_and_order_blinkit_groceries(
+    def plan_meal_groceries(
         self,
         breakfast: str,
         lunch: str,
         dinner: str,
         servings: int = 2,
-        open_browser: bool = False,
+        site: str = "blinkit",
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Decompose breakfast, lunch, and dinner into required grocery ingredients and open Blinkit in Google Chrome to add them to cart."""
+        """Work out the main ingredients for the meals and hand each one to the grocery site
+        as a search link. Nothing is opened, added to a cart or bought: you open the links."""
+        from agentos.domain.sites import active_sites
         from agentos.services.grocery_planner import GroceryPlannerService
 
-        # Validate edible food dishes
         for meal_name, dish_str in [("Breakfast", breakfast), ("Lunch", lunch), ("Dinner", dinner)]:
             val = GroceryPlannerService.validate_edible_dish(dish_str)
             if not val.get("valid"):
@@ -565,19 +566,19 @@ class DynamicTools:
             dinner=dinner,
             servings=servings,
         )
-
-        automation_result: dict[str, Any] | None = None
-        if open_browser and os.environ.get("AGENTOS_ENABLE_BROWSER_AUTOMATION") != "1":
-            automation_result = {
-                "status": "refused",
-                "message": "Browser cart automation is disabled. AgentOS never purchases; "
-                "set AGENTOS_ENABLE_BROWSER_AUTOMATION=1 to allow opening a cart yourself.",
-            }
-        elif open_browser:
-            automation_result = GroceryPlannerService.launch_blinkit_and_add_cart(
-                items=decomp["items"],
-                max_items_to_auto_click=kwargs.get("max_items", None),
-            )
+        registry = active_sites()
+        grocery = [s.id for s in registry.all("grocery")]
+        site_id = site if site in grocery else ("blinkit" if "blinkit" in grocery else None)
+        handoffs: list[dict[str, Any]] = []
+        for item in decomp["items"]:
+            if site_id is None:
+                break
+            try:
+                link = registry.handoff(site_id, item["name"])
+            except ValueError:
+                continue  # e.g. a query that looks like personal data is never put in a link
+            item["handoff_url"] = link.url
+            handoffs.append({"item": item["name"], "site": site_id, "url": link.url})
 
         return {
             "status": "success",
@@ -591,11 +592,15 @@ class DynamicTools:
             "total_groceries": decomp["total_items_count"],
             "categories": decomp["categories"],
             "items": decomp["items"],
-            "blinkit_automation": automation_result
-            or {"status": "skipped", "message": "Browser launch not requested."},
-            "summary": "Grocery list prepared for: "
+            "handoffs": handoffs,
+            "summary": "Ingredients for: "
             + ", ".join(decomp.get("main_ingredients_set", []))
-            + ". Nothing was purchased.",
+            + (
+                f". Open each {site_id} search link to add what you need yourself."
+                if handoffs
+                else "."
+            )
+            + " Nothing was added to a cart or bought.",
         }
 
     # ==================== TOOL DEFINITIONS SCHEMA ====================
@@ -603,12 +608,12 @@ class DynamicTools:
     def get_tool_definitions(self, role: str | None = None) -> list[dict[str, Any]]:
         """Return OpenAI / Groq tool schemas for tool-calling, optionally filtered by agent role."""
         ROLE_ALLOWED_TOOLS: dict[str, set[str]] = {
-            "grocery_chef": {"plan_and_order_blinkit_groceries", "open_application", "web_search"},
+            "grocery_chef": {"plan_meal_groceries", "open_application", "web_search"},
             "web_researcher": {
                 "web_search",
                 "fetch_web_page",
                 "open_application",
-                "plan_and_order_blinkit_groceries",
+                "plan_meal_groceries",
             },
             "file_engineer": {
                 "read_file",
@@ -625,7 +630,7 @@ class DynamicTools:
                 "list_directory",
                 "find_files",
                 "open_application",
-                "plan_and_order_blinkit_groceries",
+                "plan_meal_groceries",
             },
             "project_architect": {
                 "create_project",
@@ -635,7 +640,7 @@ class DynamicTools:
                 "list_directory",
                 "run_terminal_command",
                 "open_application",
-                "plan_and_order_blinkit_groceries",
+                "plan_meal_groceries",
             },
             "verifier": {
                 "read_file",
@@ -890,8 +895,8 @@ class DynamicTools:
             {
                 "type": "function",
                 "function": {
-                    "name": "plan_and_order_blinkit_groceries",
-                    "description": "Calculate all required grocery ingredients for Breakfast, Lunch, and Dinner dishes, launch Google Chrome, open Blinkit (https://blinkit.com), and automatically add the necessary items into the user's shopping cart. Use this whenever the user asks for groceries, Blinkit cart, or meal-based ingredient shopping for breakfast, lunch, and dinner.",
+                    "name": "plan_meal_groceries",
+                    "description": "Work out the main grocery ingredients for Breakfast, Lunch and Dinner dishes and return a search link on the user's grocery site (Blinkit by default) for each one. The user opens the links and adds items themselves: this tool never opens a browser, fills a cart or buys anything. Use it whenever the user asks for groceries or meal-based ingredient shopping.",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -911,9 +916,9 @@ class DynamicTools:
                                 "type": "integer",
                                 "description": "Number of servings or people to prepare for (default is 2)",
                             },
-                            "open_browser": {
-                                "type": "boolean",
-                                "description": "Open Blinkit in a browser (default false; disabled unless the operator enables browser automation)",
+                            "site": {
+                                "type": "string",
+                                "description": "Grocery site id for the search links: blinkit (default), zepto, bigbasket or instamart",
                             },
                         },
                         "required": ["breakfast", "lunch", "dinner"],
@@ -942,7 +947,7 @@ class DynamicTools:
             "fetch_web_page": self.fetch_web_page,
             "git_status": self.git_status,
             "open_application": self.open_application,
-            "plan_and_order_blinkit_groceries": self.plan_and_order_blinkit_groceries,
+            "plan_meal_groceries": self.plan_meal_groceries,
         }
         if name not in tool_map:
             return {"status": "error", "error": f"Tool '{name}' is not registered"}

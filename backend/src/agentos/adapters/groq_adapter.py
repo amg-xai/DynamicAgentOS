@@ -303,11 +303,11 @@ class GroqAgentEngine:
             suggestions.append("Open Windows Terminal")
             suggestions.append("Open Windows Settings")
         # 3. Grocery & Blinkit Meal Planning
-        elif "plan_and_order_blinkit_groceries" in tools_used or any(
+        elif "plan_meal_groceries" in tools_used or any(
             w in lower_prompt
             for w in ["grocery", "blinkit", "breakfast", "lunch", "dinner", "cart", "rashan"]
         ):
-            suggestions.append("Open Blinkit Cart in Google Chrome")
+            suggestions.append("Swap one dish and update the ingredient list")
             suggestions.append("Add snacks, fruits & drinks to this list")
             suggestions.append("Plan healthy high-protein meals for tomorrow")
         # 4. Web search
@@ -407,9 +407,10 @@ class GroqAgentEngine:
             "grocery_chef": (
                 "You are the AgentOS Grocery & Blinkit Meal Planning Agent. "
                 "You plan meals for breakfast, lunch, and dinner, calculate all required grocery ingredients "
-                "with sufficient quantities, and add them directly into the user's Blinkit shopping cart by calling "
-                "`plan_and_order_blinkit_groceries(breakfast=..., lunch=..., dinner=..., servings=...)`. "
-                "Always call `plan_and_order_blinkit_groceries` immediately when the user specifies dishes or requests grocery shopping."
+                "and hand each one to the user's grocery site as a search link by calling "
+                "`plan_meal_groceries(breakfast=..., lunch=..., dinner=..., servings=...)`. "
+                "Call it when the user specifies dishes or asks for groceries. Never claim items were added to a cart "
+                "or ordered: the user opens the links and buys what they want themselves."
             ),
         }
 
@@ -423,7 +424,7 @@ class GroqAgentEngine:
             "   - To build a new app, project, or system: call `create_project(project_dir=..., files=[...])` or create directory and use `write_file` for each file.\n"
             "   - To create a directory: call `create_directory(dir_path=...)`.\n"
             "   - To find files across drives or folders (e.g. video files on 'D:\\'): call `find_files(pattern='*.mp4,*.mkv,*.avi', search_path='D:\\')`.\n"
-            "   - When dishes for breakfast, lunch, or dinner are specified, or when grocery shopping is requested: call `plan_and_order_blinkit_groceries(breakfast=..., lunch=..., dinner=...)` to calculate ingredients and add them to the Blinkit cart.\n"
+            "   - When dishes for breakfast, lunch, or dinner are specified, or when grocery shopping is requested: call `plan_meal_groceries(breakfast=..., lunch=..., dinner=...)` to work out ingredients and give a Blinkit search link for each (the user opens them; nothing is added to a cart).\n"
             "   - To launch or open any desktop application on Windows (like calculator, notepad, paint, chrome, vscode, explorer, terminal, settings): call `open_application(app_name=...)` immediately. For example, if asked 'open calculator', immediately call `open_application(app_name='calculator')`.\n"
             "   - To run system commands: call `run_terminal_command(command=...)`.\n"
             "   - To list folder contents: call `list_directory(dir_path=...)`.\n"
@@ -652,7 +653,7 @@ class GroqAgentEngine:
             "web_researcher": "You are the AgentOS Web Research Agent. Answer the user's specific question directly. When asked about specific prices, company news, IPOs, or current market events, run 1 targeted web_search and report exact figures.",
             "project_architect": "You are the AgentOS Project Architect & Full-Stack App Builder. Transform natural language specifications into complete, working, runnable software systems on the user's computer.",
             "verifier": "You are the AgentOS Quality & Safety Verifier. Inspect files or run tests and immediately output verification summary.",
-            "grocery_chef": "You are the AgentOS Grocery & Blinkit Meal Planning Agent. When breakfast, lunch, and dinner dishes are requested, calculate required ingredients and immediately call plan_and_order_blinkit_groceries to open Blinkit and add them to the cart.",
+            "grocery_chef": "You are the AgentOS Grocery & Blinkit Meal Planning Agent. When breakfast, lunch, and dinner dishes are requested, work out the required ingredients by calling plan_meal_groceries, then share the Blinkit search link for each. Never claim anything was added to a cart or ordered.",
         }
 
         base_instruction = (
@@ -662,7 +663,7 @@ class GroqAgentEngine:
             "CRITICAL OPERATING RULES:\n"
             "1. NEVER say 'I don't have access to your computer/laptop/file system'. You HAVE full access through your tools!\n"
             "2. NEVER reply with manual steps or tutorials when the user asked you to do a task. ACT immediately by calling your tools.\n"
-            "3. When dishes or groceries for breakfast, lunch, and dinner are requested: IMMEDIATELY call 'plan_and_order_blinkit_groceries(breakfast=..., lunch=..., dinner=...)' to calculate ingredients and add them to Blinkit.\n"
+            "3. When dishes or groceries for breakfast, lunch, and dinner are requested: call 'plan_meal_groceries(breakfast=..., lunch=..., dinner=...)' to work out ingredients and share a Blinkit search link for each; the user adds items themselves.\n"
             "4. When the user asks to open, run, or launch an application on their Windows computer (such as 'open calculator', 'open notepad', 'launch chrome', 'open vscode', 'open explorer', 'open terminal', etc.), IMMEDIATELY call the 'open_application' tool with the app_name.\n"
             "4. Always report the actual created projects, files, launched applications, and paths directly to the user."
         )

@@ -44,6 +44,8 @@ For configured model execution, omit `-Demo`:
 .\Start-AgentOSDesktop.ps1
 ```
 
+The window opens Mission Control (`/app/control/`; build it with `npm --prefix frontend/control run build`). Every request is checked against an explicit per-method list of the API routes Mission Control uses (`desktop/src/security.mjs`); anything else, including other origins, subframes and webhooks, is cancelled before it leaves the window, and the backend still enforces roles, permissions and approvals.
+
 Provider and workspace configuration follow the existing web setup. The backend
 loads `.env`; the renderer receives no model credentials or native-process APIs.
 The PowerShell launcher temporarily removes `ELECTRON_RUN_AS_NODE` while starting

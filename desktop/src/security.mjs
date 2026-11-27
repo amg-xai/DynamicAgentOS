@@ -20,25 +20,79 @@ export function artifactURL(value, origin) {
 
 export function navigationURL(value, origin) {
   const url = localURL(value, origin);
-  return !!url && ((url.pathname === '/app/' && !url.search) || artifactURL(value, origin));
+  return (
+    !!url &&
+    ((['/app/', '/app/control/'].includes(url.pathname) && !url.search) ||
+      artifactURL(value, origin))
+  );
 }
+
+// Every API route the app may call, per method. Anything else is cancelled before it leaves
+// the renderer; the backend still enforces roles, permissions and approvals on each call.
+const ID = '[0-9a-f-]{36}'; // mission
+const HEX = '[0-9a-f]{32}'; // approval, artifact
+const KEY = '[A-Za-z0-9_-]{1,64}'; // action, standing mission, notification, reminder, site
+const AGENT = '[a-z][a-z0-9_]*';
+const WORKFLOW = '(?:developer|creator|student|exam-prep|food|home|mail|scheduler|shopping|trip)';
+const route = (...paths) => new RegExp(`^/(?:${paths.join('|')})$`);
+const ROUTES = {
+  GET: route(
+    'status',
+    'overview',
+    'memory',
+    'missions',
+    'roles',
+    'agents',
+    `(?:roles|agents)/${AGENT}`,
+    `missions/${ID}(?:/(?:events|run|approvals|artifacts|progress|stream))?`,
+    `approvals/${HEX}`,
+    `artifacts/${HEX}(?:/content)?`,
+    'actions',
+    `actions/${KEY}`,
+    'integrations/(?:health|events)',
+    'notifications',
+    'preferences',
+    'reminders',
+    'sites',
+    `sites/${KEY}/assisted`,
+    'standing-missions',
+    'workflows/food/ingredients',
+  ),
+  POST: route(
+    'memory',
+    'missions',
+    'route',
+    `workflows/${WORKFLOW}`,
+    'workflows/food/suggest',
+    'workflows/shopping/watch',
+    `workflows/exam-prep/${ID}/apply`,
+    `workflows/(?:home|mail)/${ID}/stage`,
+    `missions/${ID}/(?:run|cancel|recover|tasks/${AGENT}/actions)`,
+    `approvals/${HEX}/decision`,
+    `actions/${KEY}/decision`,
+    `notifications/${KEY}/read`,
+    'standing-missions',
+    'standing-missions/kill-all',
+    `standing-missions/${KEY}/(?:kill|trigger)`,
+  ),
+  PATCH: route(`standing-missions/${KEY}`),
+  PUT: route(`sites/preferred/${KEY}`),
+  DELETE: route(
+    `standing-missions/${KEY}`,
+    `preferences/${AGENT}/${KEY}`,
+    `reminders/${KEY}`,
+    `sites/preferred/${KEY}`,
+  ),
+};
+const ASSET = /^\/app\/(?:control\/)?assets\/[A-Za-z0-9._-]+$/;
 
 export function requestAllowed(value, origin, method = 'GET', resourceType = 'xhr') {
   const url = localURL(value, origin);
-  if (!url || !['GET', 'POST'].includes(method)) return false;
+  if (!url || !Object.hasOwn(ROUTES, method)) return false;
   if (resourceType === 'subFrame') return false;
   if (resourceType === 'mainFrame') return method === 'GET' && navigationURL(value, origin);
-  const id = '[0-9a-f-]{36}';
-  const agent = '[a-z][a-z0-9_]*';
-  const get = new RegExp(
-    `^/(?:status|overview|memory|missions|roles|agents|(?:roles|agents)/${agent}|missions/${id}(?:/(?:events|run|approvals|artifacts))?|approvals/[0-9a-f]{32}|artifacts/[0-9a-f]{32}(?:/content)?)$`,
-  );
-  const post = new RegExp(
-    `^/(?:memory|missions|workflows/(?:developer|creator|student)|missions/${id}/(?:run|cancel|recover|tasks/${agent}/actions)|approvals/[0-9a-f]{32}/decision)$`,
-  );
-  return method === 'GET'
-    ? get.test(url.pathname) || /^\/app\/assets\/[A-Za-z0-9._-]+$/.test(url.pathname)
-    : post.test(url.pathname);
+  if (method === 'GET' && ASSET.test(url.pathname)) return true;
+  return ROUTES[method].test(url.pathname);
 }
 
 export function windowOptions(session, demo) {

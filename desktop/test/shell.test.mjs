@@ -108,7 +108,7 @@ test('singleton secondary instance never starts a backend or creates a window', 
 test('startup secures one ephemeral window before navigation; second instance focuses it', async () => {
   const { shell, app, calls } = fixture();
   await shell.started;
-  assert.ok(calls.indexOf('secured') < calls.indexOf('http://127.0.0.1:8767/app/'));
+  assert.ok(calls.indexOf('secured') < calls.indexOf('http://127.0.0.1:8767/app/control/'));
   assert.deepEqual(
     calls.find((call) => call?.name),
     { name: 'agentos-owned', options: { cache: false } },

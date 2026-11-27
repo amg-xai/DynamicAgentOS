@@ -107,7 +107,7 @@ export function installShell({
       window.webContents.on('render-process-gone', () => {
         void close();
       });
-      await window.loadURL(`${backend.origin}/app/`);
+      await window.loadURL(`${backend.origin}/app/control/`);
       if (!quitting) window.show();
     } catch {
       try {

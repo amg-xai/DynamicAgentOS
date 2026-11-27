@@ -66,6 +66,44 @@ test('exact local navigation and artifact downloads; no remote, encoded, or priv
     assert.equal(requestAllowed(url, origin, method, type), false);
 });
 
+test('Mission Control: its own page, assets and API routes, and nothing wider', () => {
+  const mission = '12345678-1234-1234-1234-123456789abc';
+  assert.ok(navigationURL(`${origin}/app/control/#/deck`, origin));
+  assert.equal(navigationURL(`${origin}/app/control/?x=1`, origin), false);
+  assert.equal(navigationURL(`${origin}/app/control/assets/x.js`, origin), false);
+  assert.ok(requestAllowed(`${origin}/app/control/`, origin, 'GET', 'mainFrame'));
+  assert.ok(requestAllowed(`${origin}/app/control/assets/index-A1.js`, origin, 'GET', 'script'));
+  assert.ok(requestAllowed(`${origin}/app/control/assets/font-x.woff2`, origin, 'GET', 'font'));
+  for (const [path, method] of [
+    [`/missions/${mission}/progress`, 'GET'],
+    [`/missions/${mission}/stream?after=3`, 'GET'],
+    ['/actions?mission_id=x&status=PENDING', 'GET'],
+    ['/integrations/health', 'GET'],
+    ['/standing-missions', 'GET'],
+    ['/route', 'POST'],
+    ['/workflows/trip', 'POST'],
+    [`/workflows/home/${mission}/stage`, 'POST'],
+    ['/actions/abc-123/decision', 'POST'],
+    ['/standing-missions/s1/kill', 'POST'],
+    ['/standing-missions/s1', 'PATCH'],
+    ['/standing-missions/s1', 'DELETE'],
+    ['/sites/preferred/groceries', 'PUT'],
+    ['/preferences/home/allowed_entities', 'DELETE'],
+  ])
+    assert.ok(requestAllowed(`${origin}${path}`, origin, method), `${method} ${path}`);
+  for (const [path, method] of [
+    ['/status', 'DELETE'],
+    ['/missions', 'PATCH'],
+    ['/workflows/unknown', 'POST'],
+    ['/standing-missions/../status', 'DELETE'],
+    ['/hooks/standing/s1', 'POST'], // webhooks are for other machines, never the app
+    ['/docs', 'GET'],
+    ['/status', 'toString'],
+    ['/status', 'CONNECT'],
+  ])
+    assert.equal(requestAllowed(`${origin}${path}`, origin, method), false, `${method} ${path}`);
+});
+
 test('window has no renderer privilege bridge and preserves sandbox/web security', () => {
   const options = windowOptions({}, true);
   assert.equal(options.webPreferences.nodeIntegration, false);

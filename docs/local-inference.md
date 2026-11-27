@@ -72,6 +72,23 @@ The current disabled gate means no prompts are transmitted. A future authorized
 local run would transmit instructions, goals, constraints, bounded source/test/
 evidence inputs and schemas to the local runner.
 
+### Decoding hints for small local models
+
+Two request-side hints help small models finish structured output; neither loosens any check:
+
+- **`rationale` is decoded last.** The `format` schema sent to Ollama is the registered schema
+  with every free-text `rationale` property moved after the structured fields. Ollama's
+  grammar does not enforce `maxLength`, and a 4B model was observed reasoning inside the
+  first string field until the token budget ran out (`done_reason: length`).
+- **Output and plan rules are appended to the system prompt.** All requests ask for the JSON
+  object only, within each `maxLength`, without thinking aloud. Mission-plan schemas (a task
+  type with `dependencies` and `bindings`) also get the shared plan rules: dependencies equal
+  the bound task ids, bindings come from earlier tasks, `goal` is supplied automatically,
+  only the final task is reviewed, and optional capabilities stay out unless asked.
+
+Results are still validated against the registered schema and, for plans, the role's graph
+and IO contract. `backend/tests/test_ollama.py` covers this with an in-memory transport.
+
 Unavailable runner/model, unverifiable cloud state, malformed metadata, timeout,
 excessive response, unsupported result, incomplete generation and schema failure
 produce errors. There are no automatic retries, downloads, provider switches or

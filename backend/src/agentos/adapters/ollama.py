@@ -9,6 +9,50 @@ import httpx
 from agentos.adapters.provider import ModelSettings, ProviderFailure, ResponsesExecutor
 from agentos.domain.agents import AgentDefinition
 
+# Small local models follow the decoding grammar but not every schema keyword (Ollama does not
+# enforce maxLength), and they reason inside the first free-text field until the token budget
+# runs out. These hints change only what is asked; every result is still validated against the
+# agent's registered schema and, for plans, the role's graph and IO contract.
+OUTPUT_RULES = (
+    "Output rules: reply with the JSON object only. Keep every string within its maxLength. "
+    "Do not think aloud or draft inside any field; keep 'rationale' to a few sentences."
+)
+PLAN_RULES = (
+    "Plan rules: 'dependencies' lists only ids of earlier tasks in this plan, and must be "
+    "exactly the task_ids used in that task's bindings. Each binding fills one input of THIS "
+    "task: input_key is that input's name, task_id is an EARLIER task and output_key is a key "
+    "that earlier task's agent outputs. Never bind a task to itself. The original goal, "
+    "objective and constraints are supplied automatically: never bind them or depend on "
+    "'goal'. Set review_required true only on the single final task. Include only the tasks "
+    "the goal needs; leave out optional capabilities unless the request asks for them."
+)
+LAST = "rationale"
+
+
+def decoding_schema(schema: Any) -> Any:
+    """The registered schema with every free-text 'rationale' moved after the structured
+    fields, so a model that rambles there has already written what matters. Validation still
+    uses the registered schema unchanged."""
+    if isinstance(schema, list):
+        return [decoding_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {key: decoding_schema(value) for key, value in schema.items()}
+    props = schema.get("properties")
+    if isinstance(props, dict) and LAST in props:
+        ordered = [key for key in props if key != LAST] + [LAST]
+        out["properties"] = {key: decoding_schema(props[key]) for key in ordered}
+    return out
+
+
+def is_plan(schema: dict[str, Any]) -> bool:
+    """A mission plan: some defined task type has both dependencies and input bindings."""
+    defs = schema.get("$defs", {})
+    return isinstance(defs, dict) and any(
+        isinstance(d, dict) and {"dependencies", "bindings"} <= set(d.get("properties", {}))
+        for d in defs.values()
+    )
+
 
 class OllamaExecutor(ResponsesExecutor):
     provider_name = "ollama"
@@ -55,16 +99,17 @@ class OllamaExecutor(ResponsesExecutor):
     def request_body(
         self, agent: AgentDefinition, inputs: dict[str, Any], max_tokens: int
     ) -> dict[str, Any]:
+        rules = [OUTPUT_RULES] + ([PLAN_RULES] if is_plan(agent.output_schema) else [])
         return {
             "model": self.settings.model,
             "messages": [
-                {"role": "system", "content": agent.instructions},
+                {"role": "system", "content": "\n\n".join([agent.instructions, *rules])},
                 {
                     "role": "user",
                     "content": json.dumps(inputs, ensure_ascii=False, allow_nan=False),
                 },
             ],
-            "format": agent.output_schema,
+            "format": decoding_schema(agent.output_schema),
             "stream": False,
             "think": False,
             "truncate": False,

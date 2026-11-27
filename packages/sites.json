@@ -17,7 +17,13 @@
       "verified": "2026-11-26",
       "automation": "forbidden",
       "automation_evidence": "Terms of Use prohibit 'any use of data mining, robots, or similar data gathering and extraction tools' (blinkit.com/terms; no robots.txt is published).",
-      "automation_checked": "2026-11-26"
+      "automation_checked": "2026-11-26",
+      "app": {
+        "rating": 4.59,
+        "ratings": 10716377,
+        "source": "Google Play India, com.grofers.customerapp",
+        "checked": "2026-11-27"
+      }
     },
     {
       "id": "zepto",
@@ -33,7 +39,13 @@
       "verified": "2026-11-26",
       "automation": "forbidden",
       "automation_evidence": "robots.txt disallows /search and /cart/ for all user agents.",
-      "automation_checked": "2026-11-26"
+      "automation_checked": "2026-11-26",
+      "app": {
+        "rating": 4.67,
+        "ratings": 5067907,
+        "source": "Google Play India, com.zeptoconsumerapp",
+        "checked": "2026-11-27"
+      }
     },
     {
       "id": "bigbasket",
@@ -49,7 +61,13 @@
       "verified": "2026-11-26",
       "automation": "forbidden",
       "automation_evidence": "robots.txt disallows /ps/ (search) for all user agents.",
-      "automation_checked": "2026-11-26"
+      "automation_checked": "2026-11-26",
+      "app": {
+        "rating": 4.69,
+        "ratings": 2754090,
+        "source": "Google Play India, com.bigbasket.mobileapp",
+        "checked": "2026-11-27"
+      }
     },
     {
       "id": "instamart",
@@ -66,7 +84,13 @@
       "note": "The search page rendered blank without a delivery location, so no search link is used.",
       "automation": "forbidden",
       "automation_evidence": "swiggy.com robots.txt disallows /cart and /checkout for all user agents.",
-      "automation_checked": "2026-11-26"
+      "automation_checked": "2026-11-26",
+      "app": {
+        "rating": 4.51,
+        "ratings": 13923459,
+        "source": "Google Play India, in.swiggy.android (Swiggy app: food delivery and Instamart together)",
+        "checked": "2026-11-27"
+      }
     },
     {
       "id": "amazon_in",

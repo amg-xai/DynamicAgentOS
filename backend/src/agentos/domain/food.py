@@ -24,13 +24,16 @@ Name = Annotated[str, Field(min_length=1, max_length=80)]
 Note = Annotated[str, Field(min_length=1, max_length=400)]
 
 
+AUTO_SITE = "auto"  # compare the grocery stores for this cart and use the best
+
+
 class FoodRequest(Definition):
     goal: str = Field(min_length=1, max_length=2000)
     ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
     servings: int = Field(default=2, ge=1, le=12)
     diet: Diet = "veg"
     budget_max: float | None = Field(default=None, gt=0, le=1_000_000)
-    site: Identifier = "blinkit"
+    site: Identifier = "blinkit"  # or "auto": compare the grocery stores and pick the best
     exclude: tuple[Keyword, ...] = Field(default=(), max_length=10)
     # Your pick from the suggestions; None means the top match is used (and labelled so).
     dish_id: Identifier | None = None
@@ -100,11 +103,28 @@ class CartLine(Definition):
     searched: bool  # False: the site only opens its home page
 
 
+class StoreScore(Definition):
+    """How one grocery store compares for this cart. Prices come from web search results for
+    that store (its own pages are never opened); ratings from its public app listing."""
+
+    site: Identifier
+    priced: int = Field(ge=0)  # items with a price found for this store
+    needed: int = Field(ge=0)
+    total: float = Field(ge=0)  # sum of the prices found
+    price_index: float | None = Field(default=None, ge=1)  # 1 = cheapest for every item found
+    rating: float | None = Field(default=None, ge=0, le=5)
+    ratings: int | None = Field(default=None, ge=0)
+    searchable: bool  # has a search link, so a guided shopping run is possible
+    score: float = Field(ge=0, le=1)
+
+
 class CartOutput(Definition):
     site: Identifier
     lines: tuple[CartLine, ...] = Field(max_length=20)
     data_source: DataSource
     data_notice: Annotated[str, Field(max_length=300)]
+    # With site "auto": every grocery store compared, best first; the cart uses the first.
+    comparison: tuple[StoreScore, ...] = Field(default=(), max_length=8)
 
 
 class Check(Definition):
@@ -181,10 +201,14 @@ def input_schema(kind: FoodKind) -> dict[str, Any]:
     for key in BOUND[kind]:
         _, model = SOURCES[key]
         properties[key] = self_contained(model)["properties"][key]
+    required = sorted(properties)
+    if kind == "food_review":
+        # Only with site "auto": the store the cart chose (optional, so older plans validate).
+        properties["store"] = self_contained(CartOutput)["properties"]["site"]
     return {
         "type": "object",
         "properties": properties,
-        "required": sorted(properties),
+        "required": required,
         "additionalProperties": False,
     }
 

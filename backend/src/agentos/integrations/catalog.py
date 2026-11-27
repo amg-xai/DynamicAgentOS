@@ -277,6 +277,13 @@ PRODUCT_SEARCH = ToolDefinition(
             "query": {"type": "string", "minLength": 1, "maxLength": 200},
             "max_results": {"type": "integer", "minimum": 1, "maximum": 20},
             "currency": {"enum": ["INR", "USD", "EUR", "GBP"]},
+            # One store's listings, from web search results only (its pages are not opened).
+            "site_domain": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+(\.[a-z0-9-]+)+$",
+                "maxLength": 100,
+            },
+            "snippets_only": {"type": "boolean"},
         },
         "required": ["query", "max_results", "currency"],
         "additionalProperties": False,

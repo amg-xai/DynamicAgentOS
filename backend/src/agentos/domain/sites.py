@@ -38,6 +38,15 @@ def _on_domain(url: str, domain: str) -> bool:
     )
 
 
+class AppRating(Definition):
+    """A store's public app rating: how well people rate it and how many do (dated, sourced)."""
+
+    rating: float = Field(ge=0, le=5)
+    ratings: int = Field(ge=0)
+    source: str = Field(min_length=1, max_length=200)
+    checked: date
+
+
 class Site(Definition):
     id: Identifier
     name: str = Field(min_length=1, max_length=60)
@@ -52,6 +61,7 @@ class Site(Definition):
     automation: Automation = "unknown"
     automation_evidence: str | None = Field(default=None, max_length=400)
     automation_checked: date | None = None
+    app: AppRating | None = None
 
     @field_validator("icon")
     @classmethod

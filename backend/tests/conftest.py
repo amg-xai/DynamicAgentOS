@@ -10,7 +10,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 
 
-SECRET_PREFIXES = ("GOOGLE_", "TAVILY_", "TELEGRAM_", "GROQ_")
+SECRET_PREFIXES = ("GOOGLE_", "TAVILY_", "TELEGRAM_", "GROQ_", "FIRECRAWL_", "SERPAPI_", "AMADEUS_")
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +32,16 @@ def _isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "AGENTOS_USER_ROLE",
         "AGENTOS_ENABLE_SHELL_WATCHERS",
         "AGENTOS_ENABLE_BROWSER_AUTOMATION",
+        # Never post a test's events to a real webhook, or use the developer's local model.
+        "AGENTOS_EVENTS_WEBHOOK_URL",
+        "AGENTOS_EVENTS_WEBHOOK_SECRET",
+        "AGENTOS_MODEL",
+        "AGENTOS_MODEL_PROVIDER",
+        "AGENTOS_MODEL_URL",
+        "AGENTOS_MODEL_KEY",
+        "AGENTOS_LIVE_REQUEST_POLICY",
+        "AGENTOS_LIVE_REQUEST_LEDGER",
+        "AGENTOS_GROQ_MODEL",
     ):
         monkeypatch.delenv(name, raising=False)
 

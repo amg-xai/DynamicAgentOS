@@ -10,12 +10,14 @@ from agentos.domain.activity import Activity
 from agentos.domain.agents import AgentDefinition, AgentResult, ExecutionContext
 from agentos.domain.artifacts import ArtifactDraft
 from agentos.domain.food import (
+    AUTO_SITE,
     CartLine,
     CartOutput,
     DataSource,
     DishPlan,
     PantryItem,
     RecipesOutput,
+    StoreScore,
 )
 from agentos.domain.governance import UserRole
 from agentos.domain.sites import active_sites
@@ -85,24 +87,73 @@ class FoodExecutor:
 
         if kind == "food_cart":
             dish = DishPlan.model_validate(inputs["dish"])
-            site = active_sites().get(inputs["site"])
+            needs = food.to_buy(dish)
             lines: list[CartLine] = []
             sources: list[DataSource] = []
             notices: list[str] = []
-            for need in food.to_buy(dish):
+            comparison: tuple[StoreScore, ...] = ()
+            matches: dict[str, dict[str, Any] | None] = {}
+
+            async def search(params: dict[str, Any]) -> list[dict[str, Any]]:
                 found = await self.tools.execute(
-                    "product_search",
-                    agent,
-                    self.role,
-                    {"query": need.display, "max_results": 5, "currency": "INR"},
-                    context,
+                    "product_search", agent, self.role, params, context
                 )
                 provenance = found.get("provenance", {})
                 raw_source = provenance.get("source", "fixture")
                 sources.append(raw_source if raw_source in _RANK else "fixture")
                 if provenance.get("notice"):
                     notices.append(str(provenance["notice"]))
-                match = food.best_match(found.get("products", []), need)
+                return list(found.get("products", []))
+
+            if inputs["site"] == AUTO_SITE:
+                # Compare the grocery stores: each item's price per store from web search
+                # results for that store (its pages are not opened), plus its app rating.
+                stores = active_sites().all("grocery")
+                found_prices: dict[str, dict[str, float]] = {}
+                per_store: dict[str, dict[str, dict[str, Any] | None]] = {}
+                for store in stores:
+                    if "search_handoff" not in store.capabilities:
+                        continue
+                    per_store[store.id] = {}
+                    for need in needs:
+                        match = food.best_match(
+                            await search(
+                                {"query": need.display, "max_results": 5, "currency": "INR",
+                                 "site_domain": store.domain, "snippets_only": True}
+                            ),
+                            need,
+                        )  # fmt: skip
+                        per_store[store.id][need.name] = match
+                        if match:
+                            found_prices.setdefault(store.id, {})[need.name] = float(match["price"])
+                comparison = food.rank_stores(
+                    found_prices,
+                    len(needs),
+                    {s.id: (s.app.rating, s.app.ratings) if s.app else None for s in stores},
+                    {s.id: "search_handoff" in s.capabilities for s in stores},
+                )
+                site = active_sites().get(comparison[0].site)
+                best = comparison[0]
+                self._say(
+                    agent,
+                    context,
+                    verb="compare",
+                    icon="scale",
+                    subject=f"{site.name} is best for this list (score {best.score:.2f}, "
+                    f"{best.priced}/{best.needed} priced, rated {best.rating})",
+                    count=len(comparison),
+                )
+                matches = per_store.get(site.id, {})
+            else:
+                site = active_sites().get(inputs["site"])
+            for need in needs:
+                if inputs["site"] == AUTO_SITE:
+                    match = matches.get(need.name)
+                else:
+                    match = food.best_match(
+                        await search({"query": need.display, "max_results": 5, "currency": "INR"}),
+                        need,
+                    )
                 link = active_sites().handoff(site.id, need.display)
                 lines.append(
                     CartLine(
@@ -132,7 +183,11 @@ class FoodExecutor:
             source: DataSource = min(sources, key=lambda s: _RANK[s], default="fixture")
             notice = notices[0] if notices else ("" if lines else "Nothing to buy.")
             cart = CartOutput(
-                site=site.id, lines=tuple(lines), data_source=source, data_notice=notice[:300]
+                site=site.id,
+                lines=tuple(lines),
+                data_source=source,
+                data_notice=notice[:300],
+                comparison=comparison,
             )
             return AgentResult(outputs=cart.model_dump(mode="json"))
 

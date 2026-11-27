@@ -299,3 +299,69 @@ def test_shopping_list_csv_neutralises_formulas_in_untrusted_titles() -> None:
     text = food.shopping_csv((hostile,), "live")
     assert "'=HYPERLINK" in text and "'@SUM(A1)" in text
     assert ",=" not in text and ",@" not in text
+
+
+# ---------------------------------------------------------------- best store ("auto")
+
+
+def test_auto_compares_every_grocery_store_and_uses_the_best(demo_root: Path) -> None:
+    api = client(demo_root)
+    mission = api.post("/workflows/food", json=BODY | {"site": "auto"}).json()
+    assert mission["tasks"][3]["input_bindings"]["store"] == {
+        "task_id": "cart",
+        "output_key": "site",
+    }
+    mission = api.post(f"/missions/{mission['id']}/run", json={"expected_version": 1}).json()
+    assert mission["status"] == "WAITING_APPROVAL", mission
+    by_id = {t["id"]: t for t in mission["tasks"]}
+    cart = by_id["cart"]["outputs"]
+    rows = cart["comparison"]
+    assert {r["site"] for r in rows} == {"blinkit", "zepto", "bigbasket", "instamart"}
+    assert cart["site"] == rows[0]["site"] and rows[0]["searchable"]
+    assert rows[-1]["site"] == "instamart"  # no search link: cannot host a guided run
+    assert all(r["rating"] and r["ratings"] for r in rows)  # public app ratings, dated
+    domain = {"blinkit": "blinkit.com", "zepto": "zepto.com", "bigbasket": "bigbasket.com"}
+    assert all(domain[cart["site"]] in line["handoff_url"] for line in cart["lines"])
+    assert all(c["passed"] for c in by_id["review"]["outputs"]["verification"])
+
+
+def tampered(cart: dict[str, Any], change: Any) -> None:
+    from agentos.domain.food import CartOutput
+    from agentos.services.food_planning import check_comparison
+
+    out = CartOutput.model_validate(cart)
+    with pytest.raises(StateConflict):
+        check_comparison(change(out), sum(1 for _ in out.lines))
+
+
+def with_rows(rows: list[dict[str, Any]]) -> Any:
+    from agentos.domain.food import StoreScore
+
+    return lambda c: c.model_copy(
+        update={"comparison": tuple(map(StoreScore.model_validate, rows))}
+    )
+
+
+def test_the_contract_rejects_a_doctored_store_comparison(demo_root: Path) -> None:
+    api = client(demo_root)
+    mission = api.post("/workflows/food", json=BODY | {"site": "auto"}).json()
+    mission = api.post(f"/missions/{mission['id']}/run", json={"expected_version": 1}).json()
+    cart = {t["id"]: t for t in mission["tasks"]}["cart"]["outputs"]
+    rows = cart["comparison"]
+    tampered(cart, lambda c: c.model_copy(update={"site": rows[1]["site"]}))  # not the best
+    tampered(cart, lambda c: c.model_copy(update={"comparison": c.comparison[::-1]}))  # reordered
+    boosted = [r | ({"score": 0.99} if i == 1 else {}) for i, r in enumerate(rows)]
+    tampered(cart, with_rows(boosted))  # a lower store claims a higher score
+    fake = [r | ({"rating": 5.0} if i == 0 else {}) for i, r in enumerate(rows)]
+    tampered(cart, with_rows(fake))  # a rating that is not the registry's
+    tampered(cart, lambda c: c.model_copy(update={"comparison": c.comparison[:2]}))  # incomplete
+
+
+def test_ranking_prefers_cheaper_fuller_and_better_rated_stores() -> None:
+    apps = {"a": (4.5, 1000), "b": (4.5, 1000), "c": (4.9, 1000)}
+    both = {"a": True, "b": True, "c": False}
+    ranked = food.rank_stores({"a": {"x": 100}, "b": {"x": 150}}, 1, apps, both)
+    assert [r.site for r in ranked] == ["a", "b", "c"]  # cheaper first; no search link last
+    assert ranked[1].price_index == 1.5 and ranked[2].price_index is None
+    fuller = food.rank_stores({"a": {"x": 100}, "b": {"x": 100, "y": 50}}, 2, apps, both)
+    assert fuller[0].site == "b"

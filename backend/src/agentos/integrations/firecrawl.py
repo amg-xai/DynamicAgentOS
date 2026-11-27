@@ -66,27 +66,24 @@ async def product_search(
 ) -> dict[str, Any]:
     limit = int(params["max_results"])
     country = "IN" if params.get("currency", "INR") == "INR" else "US"
-    items = await _search(
-        http,
-        key,
-        {
-            "query": f"{params['query']} buy price",
-            "limit": limit,
-            "country": country,
-            "scrapeOptions": {
-                "formats": [
-                    {
-                        "type": "json",
-                        "schema": PRODUCT_SCHEMA,
-                        "prompt": "The main product on this page: its name, current selling "
-                        "price as a number, currency, seller, rating and number of reviews. "
-                        "Leave a field out if the page does not show it.",
-                    }
-                ],
-                "onlyMainContent": True,
-            },
-        },
-    )
+    domain = params.get("site_domain")
+    query = f"{params['query']} price" + (f" site:{domain}" if domain else " buy")
+    body: dict[str, Any] = {"query": query, "limit": limit, "country": country}
+    if not (params.get("snippets_only") or domain):
+        # Reading product pages: only for general product searches, never a store's own pages.
+        body["scrapeOptions"] = {
+            "formats": [
+                {
+                    "type": "json",
+                    "schema": PRODUCT_SCHEMA,
+                    "prompt": "The main product on this page: its name, current selling "
+                    "price as a number, currency, seller, rating and number of reviews. "
+                    "Leave a field out if the page does not show it.",
+                }
+            ],
+            "onlyMainContent": True,
+        }
+    items = await _search(http, key, body)
     products = []
     for item in items[:limit]:
         extracted = item.get("json") if isinstance(item.get("json"), dict) else {}

@@ -28,6 +28,7 @@ from agentos.domain.food import (
     PantryOutput,
     RecipesOutput,
     ReviewOutput,
+    StoreScore,
     Suggestion,
     Unit,
     WebIdea,
@@ -277,6 +278,61 @@ def web_ideas(results: Iterable[dict[str, Any]]) -> tuple[WebIdea, ...]:
 
 
 # ---------------------------------------------------------------- cart
+
+
+# How a store is ranked for a cart: cheaper, finds more of the list, better rated, more used.
+STORE_WEIGHTS = {"price": 0.40, "coverage": 0.25, "rating": 0.20, "popularity": 0.15}
+
+
+def rank_stores(
+    found: dict[str, dict[str, float]],
+    needed: int,
+    apps: dict[str, tuple[float, int] | None],
+    searchable: dict[str, bool],
+) -> tuple[StoreScore, ...]:
+    """Score each store from per-item prices (store -> item -> price) and app ratings.
+
+    Pure and deterministic, so the contract can recompute it. Price uses each item's cheapest
+    price across stores (index 1.0 = cheapest for everything it found). A store with no search
+    link cannot host a guided shopping run and always ranks after those that can.
+    """
+    cheapest: dict[str, float] = {}
+    for prices in found.values():
+        for item, price in prices.items():
+            cheapest[item] = min(price, cheapest.get(item, price))
+    max_ratings = max((a[1] for a in apps.values() if a), default=0)
+    scores = []
+    for site in sorted(set(found) | set(apps)):
+        prices = found.get(site, {})
+        index = (
+            round(sum(price / cheapest[item] for item, price in prices.items()) / len(prices), 4)
+            if prices
+            else None
+        )
+        app = apps.get(site)
+        parts = {
+            "price": 1 / index if index else 0.0,
+            "coverage": len(prices) / needed if needed else 0.0,
+            "rating": (app[0] / 5) if app else 0.0,
+            "popularity": (
+                math.log10(1 + app[1]) / math.log10(1 + max_ratings) if app and max_ratings else 0.0
+            ),
+        }
+        score = round(sum(STORE_WEIGHTS[k] * v for k, v in parts.items()), 4)
+        scores.append(
+            StoreScore(
+                site=site,
+                priced=len(prices),
+                needed=needed,
+                total=round(sum(prices.values()), 2),
+                price_index=index,
+                rating=app[0] if app else None,
+                ratings=app[1] if app else None,
+                searchable=searchable.get(site, False),
+                score=min(1.0, score),
+            )
+        )
+    return tuple(sorted(scores, key=lambda s: (not s.searchable, -s.score, s.site)))
 
 
 def to_buy(dish: DishPlan) -> tuple[Need, ...]:

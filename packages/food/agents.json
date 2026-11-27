@@ -734,6 +734,99 @@
             "maxLength": 300,
             "title": "Data Notice",
             "type": "string"
+          },
+          "comparison": {
+            "default": [],
+            "items": {
+              "additionalProperties": false,
+              "description": "How one grocery store compares for this cart. Prices come from web search results for\nthat store (its own pages are never opened); ratings from its public app listing.",
+              "properties": {
+                "site": {
+                  "maxLength": 80,
+                  "pattern": "^[a-z][a-z0-9_]*$",
+                  "title": "Site",
+                  "type": "string"
+                },
+                "priced": {
+                  "minimum": 0,
+                  "title": "Priced",
+                  "type": "integer"
+                },
+                "needed": {
+                  "minimum": 0,
+                  "title": "Needed",
+                  "type": "integer"
+                },
+                "total": {
+                  "minimum": 0,
+                  "title": "Total",
+                  "type": "number"
+                },
+                "price_index": {
+                  "anyOf": [
+                    {
+                      "minimum": 1,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Price Index"
+                },
+                "rating": {
+                  "anyOf": [
+                    {
+                      "maximum": 5,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Rating"
+                },
+                "ratings": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Ratings"
+                },
+                "searchable": {
+                  "title": "Searchable",
+                  "type": "boolean"
+                },
+                "score": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "title": "Score",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "site",
+                "priced",
+                "needed",
+                "total",
+                "searchable",
+                "score"
+              ],
+              "title": "StoreScore",
+              "type": "object"
+            },
+            "maxItems": 8,
+            "title": "Comparison",
+            "type": "array"
           }
         },
         "required": [
@@ -1168,6 +1261,12 @@
           "data_notice": {
             "maxLength": 300,
             "title": "Data Notice",
+            "type": "string"
+          },
+          "store": {
+            "maxLength": 80,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Site",
             "type": "string"
           }
         },

@@ -6,7 +6,15 @@ from pydantic import Field
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.sites import preferred_site
 from agentos.domain.base import Definition, Identifier
-from agentos.domain.food import Diet, FoodRequest, IngredientText, Keyword, PantryOutput, Suggestion
+from agentos.domain.food import (
+    AUTO_SITE,
+    Diet,
+    FoodRequest,
+    IngredientText,
+    Keyword,
+    PantryOutput,
+    Suggestion,
+)
 from agentos.domain.governance import UserRole, require_operator
 from agentos.domain.missions import Mission
 from agentos.domain.sites import SiteRegistry
@@ -101,13 +109,15 @@ def food_router(
     def create_food(body: FoodWorkflowRequest) -> Mission:
         require_operator(role)
         site_id = body.site or preferred_site(sites, memory, "grocery") or DEFAULT_SITE
-        try:
-            site = sites.get(site_id)
-        except KeyError:
-            raise HTTPException(422, f"Unknown site {site_id}") from None
-        if site.category != "grocery":
-            raise HTTPException(422, f"{site.name} is not a grocery site")
-        request = FoodRequest.model_validate(body.model_dump() | {"site": site.id})
+        if site_id != AUTO_SITE:  # "auto": the cart compares the grocery stores
+            try:
+                site = sites.get(site_id)
+            except KeyError:
+                raise HTTPException(422, f"Unknown site {site_id}") from None
+            if site.category != "grocery":
+                raise HTTPException(422, f"{site.name} is not a grocery site")
+            site_id = site.id
+        request = FoodRequest.model_validate(body.model_dump() | {"site": site_id})
         try:
             check_request(request)
         except ValueError as exc:

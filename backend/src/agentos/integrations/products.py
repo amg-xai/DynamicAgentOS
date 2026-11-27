@@ -41,7 +41,8 @@ class ProductSearchProvider:
     async def call(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation != "search":
             raise IntegrationFailure("unsupported_operation")
-        if key := secret("SERPAPI_API_KEY"):
+        # A store-specific search needs a web index (site: filter); Google Shopping has none.
+        if not params.get("site_domain") and (key := secret("SERPAPI_API_KEY")):
             return await self._serpapi(key, params)
         if key := secret("FIRECRAWL_API_KEY"):
             from agentos.integrations.firecrawl import product_search
@@ -95,6 +96,11 @@ class ProductSearchProvider:
                 "query": f"{params['query']} price",
                 "max_results": params["max_results"],
                 "search_depth": "basic",
+                **(
+                    {"include_domains": [params["site_domain"]]}
+                    if params.get("site_domain")
+                    else {}
+                ),
             },
             headers={"Authorization": f"Bearer {key}"},
         )

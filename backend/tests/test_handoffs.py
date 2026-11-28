@@ -29,22 +29,19 @@ def handoffs(api: TestClient, path: str, body: dict[str, Any]) -> list[dict[str,
     ]
 
 
-def test_trip_and_shopping_hand_off_to_your_sites(demo_root: Path) -> None:
+def test_trip_plans_in_app_and_shopping_hands_off_to_your_site(demo_root: Path) -> None:
     api = TestClient(create_app(demo_root=demo_root), raise_server_exceptions=False)
 
-    (trip,) = handoffs(api, "/workflows/trip", TRIP)
-    assert trip["agent_id"] == "trip_transport_stay" and trip["site"] == "booking_com"
-    assert trip["url"] == "https://www.booking.com/searchresults.html?ss=Jaipur"
+    # A trip is planned entirely in AgentOS: no redirect to a travel or booking site.
+    assert handoffs(api, "/workflows/trip", TRIP) == []
     (shop,) = handoffs(api, "/workflows/shopping", SHOP)
     assert shop["agent_id"] == "shop_recommend" and shop["site"] == "amazon_in"
     assert shop["url"].startswith("https://www.amazon.in/s?k=")
 
-    # Your saved choice wins; an open-only site gets its home page, never a guessed link.
+    # Your saved shopping site wins; a saved travel site still never redirects a trip.
     api.put("/sites/preferred/travel", json={"site_id": "makemytrip"})
     api.put("/sites/preferred/shopping", json={"site_id": "flipkart"})
-    (trip,) = handoffs(api, "/workflows/trip", TRIP)
-    assert (trip["site"], trip["url"]) == ("makemytrip", "https://www.makemytrip.com/")
-    assert trip["subject"] == "MakeMyTrip home page"
+    assert handoffs(api, "/workflows/trip", TRIP) == []
     (shop,) = handoffs(api, "/workflows/shopping", SHOP)
     assert shop["site"] == "flipkart" and shop["url"].startswith(
         "https://www.flipkart.com/search?q="

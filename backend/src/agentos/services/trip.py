@@ -484,7 +484,7 @@ def review(request: TripRequest, inputs: dict[str, Any]) -> ReviewOutput:
             BookingItem(
                 what=f"Book {transport.kind}: {transport.name}",
                 how=f"Needs your confirmation. {transport.detail}"[:400],
-                url=transport.url,
+                url="",  # planned in AgentOS: no redirect to a booking site
             )
         )
     if stay is not None:
@@ -495,7 +495,7 @@ def review(request: TripRequest, inputs: dict[str, Any]) -> ReviewOutput:
                     f"Needs your confirmation for {budget.nights} night(s) "
                     f"x {budget.rooms} room(s)."
                 ),
-                url=stay.url,
+                url="",  # planned in AgentOS: no redirect to a booking site
             )
         )
     for day in days:
@@ -504,7 +504,7 @@ def review(request: TripRequest, inputs: dict[str, Any]) -> ReviewOutput:
                 checklist.append(
                     BookingItem(
                         what=f"Tickets: {stop.name} ({day.date:%d %b})",
-                        how="Buy at the gate or the official site; verify hours.",
+                        how="Buy at the gate; verify opening hours.",
                         url="",
                     )
                 )

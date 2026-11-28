@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Any
 
-from agentos.adapters.handoff import SiteChooser, no_preference, report_handoff
+from agentos.adapters.handoff import SiteChooser, no_preference
 from agentos.domain.agents import AgentDefinition, AgentResult, ExecutionContext
 from agentos.domain.artifacts import ArtifactDraft
 from agentos.domain.governance import UserRole
@@ -84,10 +84,7 @@ class TripExecutor:
             options = trip.transport_and_stay(
                 request, budget, transport, hotels["options"], hotels["provenance"]["source"]
             )
-            # Where you would book it yourself: a search on your travel site. Never booked.
-            report_handoff(
-                self.tools, agent, context, self.choose_site, "travel", request.destination
-            )
+            # The whole trip is planned here; it never hands you off to a travel or booking site.
             return AgentResult(outputs=options.model_dump(mode="json"))
         if kind == "trip_itinerary":
             request = _request(inputs, destination="-")

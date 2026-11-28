@@ -187,7 +187,9 @@ def check_comparison(cart: CartOutput, needed: int) -> None:
         expected = min(1.0, round(sum(food.STORE_WEIGHTS[k] * v for k, v in parts.items()), 4))
         if abs(row.score - expected) > 1e-3:
             raise StateConflict("Store comparison scores do not match their recomputation")
-    reranked = sorted(cart.comparison, key=lambda s: (not s.searchable, -s.score, s.site))
+    reranked = sorted(
+        cart.comparison, key=lambda s: (not s.searchable, -s.score, -s.priced, s.total, s.site)
+    )
     if list(cart.comparison) != reranked or cart.site != cart.comparison[0].site:
         raise StateConflict("The cart must use the best-ranked store")
     if not cart.comparison[0].searchable:

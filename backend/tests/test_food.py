@@ -318,9 +318,10 @@ def test_auto_compares_every_grocery_store_and_uses_the_best(demo_root: Path) ->
     rows = cart["comparison"]
     assert {r["site"] for r in rows} == {"blinkit", "zepto", "bigbasket", "instamart"}
     assert cart["site"] == rows[0]["site"] and rows[0]["searchable"]
-    assert rows[-1]["site"] == "instamart"  # no search link: cannot host a guided run
+    # No search link (Instamart; BigBasket blocks its search page): cannot host a guided run.
+    assert {r["site"] for r in rows[-2:]} == {"instamart", "bigbasket"}
     assert all(r["rating"] and r["ratings"] for r in rows)  # public app ratings, dated
-    domain = {"blinkit": "blinkit.com", "zepto": "zepto.com", "bigbasket": "bigbasket.com"}
+    domain = {"blinkit": "blinkit.com", "zepto": "zepto.com"}
     assert all(domain[cart["site"]] in line["handoff_url"] for line in cart["lines"])
     assert all(c["passed"] for c in by_id["review"]["outputs"]["verification"])
 
@@ -365,3 +366,14 @@ def test_ranking_prefers_cheaper_fuller_and_better_rated_stores() -> None:
     assert ranked[1].price_index == 1.5 and ranked[2].price_index is None
     fuller = food.rank_stores({"a": {"x": 100}, "b": {"x": 100, "y": 50}}, 2, apps, both)
     assert fuller[0].site == "b"
+
+
+def test_equal_scores_go_to_the_cheaper_store() -> None:
+    from agentos.services.food import rank_stores
+
+    # Same price index (each is cheapest for one item), so the same score; z is ₹90 cheaper.
+    found = {"a": {"x": 10.0, "y": 200.0}, "z": {"x": 20.0, "y": 100.0}}
+    apps = {"a": (4.5, 1000), "z": (4.5, 1000)}
+    rows = rank_stores(found, 2, apps, {"a": True, "z": True})
+    assert rows[0].score == rows[1].score
+    assert rows[0].site == "z"

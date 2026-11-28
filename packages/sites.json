@@ -53,14 +53,13 @@
       "category": "grocery",
       "domain": "bigbasket.com",
       "home_url": "https://www.bigbasket.com/",
-      "search_url": "https://www.bigbasket.com/ps/?q={query}",
       "icon": "shopping-basket",
       "capabilities": [
-        "search_handoff"
+        "open_only"
       ],
-      "verified": "2026-11-26",
+      "verified": "2026-11-27",
       "automation": "forbidden",
-      "automation_evidence": "robots.txt disallows /ps/ (search) for all user agents.",
+      "automation_evidence": "robots.txt disallows /ps/ (search) for all user agents; search links return Access Denied (Akamai) in a normal browser, checked 2026-11-27.",
       "automation_checked": "2026-11-26",
       "app": {
         "rating": 4.69,

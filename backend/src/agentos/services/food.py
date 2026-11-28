@@ -294,7 +294,8 @@ def rank_stores(
 
     Pure and deterministic, so the contract can recompute it. Price uses each item's cheapest
     price across stores (index 1.0 = cheapest for everything it found). A store with no search
-    link cannot host a guided shopping run and always ranks after those that can.
+    link cannot host a guided shopping run and always ranks after those that can. Equal scores
+    go to the store with more items priced, then the cheaper total.
     """
     cheapest: dict[str, float] = {}
     for prices in found.values():
@@ -332,7 +333,10 @@ def rank_stores(
                 score=min(1.0, score),
             )
         )
-    return tuple(sorted(scores, key=lambda s: (not s.searchable, -s.score, s.site)))
+    # Ties (equal score) go to the cheaper basket among stores that priced as many items.
+    return tuple(
+        sorted(scores, key=lambda s: (not s.searchable, -s.score, -s.priced, s.total, s.site))
+    )
 
 
 def to_buy(dish: DishPlan) -> tuple[Need, ...]:

@@ -8,6 +8,7 @@ export function installShell({
   windowOptions,
   secureWindow,
   lockAcquired = false,
+  external = {},
 }) {
   let window;
   let quitting = false;
@@ -97,7 +98,7 @@ export function installShell({
       });
       window = new BrowserWindow(windowOptions(isolated, demo));
       window.removeMenu();
-      secureWindow(window, isolated, backend.origin);
+      secureWindow(window, isolated, backend.origin, external);
       window.on('close', (event) => {
         if (!quitting) {
           event.preventDefault();

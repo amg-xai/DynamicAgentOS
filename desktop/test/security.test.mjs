@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import {
   artifactURL,
+  externalURL,
   navigationURL,
   requestAllowed,
   secureWindow,
@@ -176,4 +177,36 @@ test('session refuses permissions, popups, subframes, remote requests, and unsaf
     assert.ok(cancelled);
     assert.equal(dialogOptions, undefined);
   }
+});
+
+test('registered site links open in the default browser; nothing else does', () => {
+  const domains = ['blinkit.com', 'zepto.com'];
+  assert.equal(externalURL('https://blinkit.com/s/?q=tomato', domains), 'https://blinkit.com/s/?q=tomato');
+  assert.ok(externalURL('https://www.zepto.com/search?query=milk', domains));
+  for (const url of [
+    'http://blinkit.com/s/?q=x',
+    'https://evilblinkit.com/',
+    'https://blinkit.com.evil.com/',
+    'https://user:pw@blinkit.com/',
+    'https://blinkit.com:8443/',
+    'javascript:alert(1)',
+    'not a url',
+  ])
+    assert.equal(externalURL(url, domains), null, url);
+
+  const session = new EventEmitter();
+  const contents = new EventEmitter();
+  session.setPermissionRequestHandler = () => {};
+  session.setPermissionCheckHandler = () => {};
+  session.setDevicePermissionHandler = () => {};
+  session.webRequest = { onBeforeRequest() {} };
+  contents.setWindowOpenHandler = (fn) => (contents.popup = fn);
+  const opened = [];
+  secureWindow({ webContents: contents }, session, origin, {
+    domains,
+    openExternal: (url) => opened.push(url),
+  });
+  assert.deepEqual(contents.popup({ url: 'https://blinkit.com/s/?q=paneer' }), { action: 'deny' });
+  assert.deepEqual(contents.popup({ url: 'https://example.com/' }), { action: 'deny' });
+  assert.deepEqual(opened, ['https://blinkit.com/s/?q=paneer']);
 });

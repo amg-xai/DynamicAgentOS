@@ -27,6 +27,19 @@ export function navigationURL(value, origin) {
   );
 }
 
+// A hand-off link to a registered site (packages/sites.json): https, no credentials, and the
+// host is a listed domain or one of its subdomains. These open in the user's own browser.
+export function externalURL(value, domains = []) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    const host = url.hostname.toLowerCase();
+    return domains.some((d) => host === d || host.endsWith(`.${d}`)) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 // Every API route the app may call, per method. Anything else is cancelled before it leaves
 // the renderer; the backend still enforces roles, permissions and approvals on each call.
 const ID = '[0-9a-f-]{36}'; // mission
@@ -118,7 +131,7 @@ export function windowOptions(session, demo) {
   };
 }
 
-export function secureWindow(window, session, origin) {
+export function secureWindow(window, session, origin, { domains = [], openExternal } = {}) {
   const contents = window.webContents;
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.setPermissionCheckHandler(() => false);
@@ -128,7 +141,12 @@ export function secureWindow(window, session, origin) {
       cancel: !requestAllowed(details.url, origin, details.method, details.resourceType),
     }),
   );
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.setWindowOpenHandler(({ url } = {}) => {
+    // Never a new app window; registered site links go to the default browser instead.
+    const target = openExternal && externalURL(url, domains);
+    if (target) void Promise.resolve(openExternal(target)).catch(() => {});
+    return { action: 'deny' };
+  });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame || !navigationURL(event.url, origin)) event.preventDefault();

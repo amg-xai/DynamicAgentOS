@@ -1,4 +1,6 @@
-import { app, BrowserWindow, session, dialog } from 'electron';
+import { app, BrowserWindow, session, dialog, shell } from 'electron';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { OwnedBackend, prerequisites } from './backend.mjs';
@@ -28,7 +30,20 @@ if (!app.requestSingleInstanceLock()) {
       port: Number(values.port),
       demo: values.demo,
     });
+    // Registered hand-off sites (Blinkit, Zepto, ...) open in the user's default browser.
+    let domains = [];
+    try {
+      const registry = JSON.parse(
+        await readFile(path.join(values.root, 'packages', 'sites.json'), 'utf8'),
+      );
+      domains = registry.sites
+        .map((s) => String(s.domain ?? '').toLowerCase())
+        .filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d));
+    } catch {
+      /* No registry: links stay blocked, as before. */
+    }
     installShell({
+      external: { domains, openExternal: (url) => shell.openExternal(url) },
       app,
       BrowserWindow,
       session,

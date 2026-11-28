@@ -7,6 +7,7 @@ return untrusted text that the shopping service sanitises and scans.
 
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from agentos.integrations.base import IntegrationFailure, secret
 from agentos.integrations.http import IntegrationHttpClient
@@ -14,6 +15,55 @@ from agentos.integrations.http import IntegrationHttpClient
 SERPAPI_URL = "https://serpapi.com/search.json"
 TAVILY_URL = "https://api.tavily.com/search"
 _PRICE = re.compile(r"(?:₹|rs\.?|inr|\$|€|£)\s?([\d,]+(?:\.\d{1,2})?)", re.I)
+
+
+# Indian stores whose product pages have a recognisable address. A general product search is
+# scoped to them, and only their product pages count as offers: articles, videos, category
+# and listing pages are dropped, because a "main product" read off them is invented.
+STORES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "amazon.in": ("Amazon", ("/dp/", "/gp/product/")),
+    "flipkart.com": ("Flipkart", ("/p/itm",)),
+    "croma.com": ("Croma", ("/p/",)),
+    "reliancedigital.in": ("Reliance Digital", ("/product/", "/p/")),
+    "vijaysales.com": ("Vijay Sales", ("/p/",)),
+    "tatacliq.com": ("Tata CLiQ", ("/p-mp",)),
+}
+STORE_QUERY = " (" + " OR ".join(f"site:{domain}" for domain in STORES) + ")"
+# A price under this share of the batch's median is an accessory, EMI or snippet misread.
+MIN_PRICE_SHARE = 0.25
+
+
+def store_of(url: str) -> str | None:
+    """The store's name if this is an https product page on a known store, else None."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    host = (parts.hostname or "").removeprefix("www.")
+    store = STORES.get(host)
+    if parts.scheme != "https" or store is None:
+        return None
+    name, patterns = store
+    return name if any(pattern in parts.path for pattern in patterns) else None
+
+
+def store_offers(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Only real store product pages, the seller named from the address (not page text), and
+    no price wildly below the rest of the batch."""
+    kept = []
+    for product in products:
+        store = store_of(str(product.get("url", "")))
+        if store is not None:
+            kept.append(product | {"seller": store})
+    prices = sorted(float(p["price"]) for p in kept)
+    if len(prices) >= 3:
+        median = prices[len(prices) // 2]
+        kept = [p for p in kept if float(p["price"]) >= MIN_PRICE_SHARE * median]
+    return kept
+
+
+def _inr(params: dict[str, Any]) -> bool:
+    return params.get("currency", "INR") == "INR"
 
 
 def parse_price(text: str) -> float | None:
@@ -93,7 +143,8 @@ class ProductSearchProvider:
             "POST",
             TAVILY_URL,
             json_body={
-                "query": f"{params['query']} price",
+                "query": f"{params['query']} price"
+                + ("" if params.get("site_domain") or not _inr(params) else STORE_QUERY),
                 "max_results": params["max_results"],
                 "search_depth": "basic",
                 **(
@@ -122,4 +173,5 @@ class ProductSearchProvider:
                     "review_snippets": [],
                 }
             )
-        return {"products": products}
+        general = not params.get("site_domain") and _inr(params)
+        return {"products": store_offers(products) if general else products}

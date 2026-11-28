@@ -9,7 +9,7 @@ from typing import Any
 
 from agentos.integrations.base import IntegrationFailure
 from agentos.integrations.http import IntegrationHttpClient
-from agentos.integrations.products import parse_price
+from agentos.integrations.products import STORE_QUERY, parse_price, store_offers
 
 SEARCH_URL = "https://api.firecrawl.dev/v2/search"
 PRODUCT_SCHEMA = {
@@ -67,7 +67,11 @@ async def product_search(
     limit = int(params["max_results"])
     country = "IN" if params.get("currency", "INR") == "INR" else "US"
     domain = params.get("site_domain")
-    query = f"{params['query']} price" + (f" site:{domain}" if domain else " buy")
+    general = not domain and country == "IN"
+    # A general search goes to the stores' own pages; a store-specific one keeps its site: filter.
+    query = f"{params['query']} price" + (
+        f" site:{domain}" if domain else (STORE_QUERY if general else " buy")
+    )
     body: dict[str, Any] = {"query": query, "limit": limit, "country": country}
     if not (params.get("snippets_only") or domain):
         # Reading product pages: only for general product searches, never a store's own pages.
@@ -104,4 +108,4 @@ async def product_search(
                 "review_snippets": [],
             }
         )
-    return {"products": products}
+    return {"products": store_offers(products) if general else products}

@@ -57,7 +57,7 @@ def test_products_take_extracted_prices_and_drop_unpriced_offers() -> None:
         "data": {
             "web": [
                 {
-                    "url": "https://shop.test/a",
+                    "url": "https://www.amazon.in/Sonix-WH-500/dp/B0TEST0001",
                     "title": "Page A",
                     "json": {
                         "product_name": "Sonix WH-500",
@@ -67,9 +67,43 @@ def test_products_take_extracted_prices_and_drop_unpriced_offers() -> None:
                         "reviews_count": 2310,
                     },
                 },  # fmt: skip
-                {"url": "https://shop.test/b", "title": "B", "description": "Now ₹4,499 only"},
-                {"url": "https://shop.test/c", "title": "No price here", "json": {"price": -1}},
-                {"url": "https://shop.test/d", "title": "Odd", "json": {"price": 99, "rating": 9}},
+                {
+                    "url": "https://www.flipkart.com/b/p/itm123",
+                    "title": "B",
+                    "description": "Now ₹4,499 only",
+                },
+                {
+                    "url": "https://www.croma.com/c/p/123",
+                    "title": "No price here",
+                    "json": {"price": -1},
+                },
+                {
+                    "url": "https://www.croma.com/d/p/456",
+                    "title": "Odd",
+                    "json": {"price": 3999, "rating": 9},
+                },
+                # Not product pages: a video, an article, a store's listing page.
+                {
+                    "url": "https://www.youtube.com/watch?v=x",
+                    "title": "Review",
+                    "json": {"price": 5000},
+                },
+                {
+                    "url": "https://news.test/best-laptops",
+                    "title": "Top 10",
+                    "json": {"price": 6000},
+                },
+                {
+                    "url": "https://www.flipkart.com/laptops/pr?sid=6bo",
+                    "title": "All",
+                    "json": {"price": 7000},
+                },
+                # A real product page, but an accessory-level price: a misread, dropped.
+                {
+                    "url": "https://www.amazon.in/x/dp/B0TEST0002",
+                    "title": "Misread",
+                    "json": {"price": 740},
+                },
             ]
         },
     }
@@ -77,16 +111,19 @@ def test_products_take_extracted_prices_and_drop_unpriced_offers() -> None:
     data = asyncio.run(ProductSearchProvider(client(reply, seen)).call("search", params))
     products = data["products"]
     assert [p["url"] for p in products] == [
-        "https://shop.test/a",
-        "https://shop.test/b",
-        "https://shop.test/d",
+        "https://www.amazon.in/Sonix-WH-500/dp/B0TEST0001",
+        "https://www.flipkart.com/b/p/itm123",
+        "https://www.croma.com/d/p/456",
     ]
+    # The seller comes from the store's address, never from text on the page.
+    assert [p["seller"] for p in products] == ["Amazon", "Flipkart", "Croma"]
     assert products[0]["title"] == "Sonix WH-500" and products[0]["price"] == 7999
     assert products[0]["specs"]["price_source"] == "page"
     assert products[1]["price"] == 4499 and products[1]["specs"]["price_source"] == "from snippet"
     assert products[2]["rating"] is None  # out of range: not trusted
     body = seen[0]["body"]
     assert body["country"] == "IN" and body["scrapeOptions"]["formats"][0]["type"] == "json"
+    assert "site:amazon.in OR site:flipkart.com" in body["query"]  # scoped to the stores
 
 
 def test_malformed_replies_fail_safely() -> None:

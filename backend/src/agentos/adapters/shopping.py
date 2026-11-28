@@ -23,6 +23,13 @@ from agentos.services.shopping_planning import shop_kind, shopping_evidence
 from agentos.services.tools import ToolRegistry
 
 
+def search_query(requirements: Requirements) -> str:
+    """Your must-haves go into the store search (e.g. "laptop college 16GB"). The budget does
+    not: price words make stores return listing pages instead of products. Budget and
+    must-haves are still checked on every offer."""
+    words = " ".join([requirements.query, *requirements.must_have])
+    return words[:200]  # the product_search tool accepts at most 200 characters
+
 class PriceHistoryTool:
     """Prices AgentOS observed in earlier shopping missions: honest, local, no scraping."""
 
@@ -82,7 +89,7 @@ class ShoppingExecutor:
                 agent,
                 self.role,
                 {
-                    "query": requirements.query,
+                    "query": search_query(requirements),
                     "max_results": inputs["max_results"],
                     "currency": requirements.currency,
                 },

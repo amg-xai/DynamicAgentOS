@@ -176,8 +176,13 @@ def test_serpapi_and_tavily_providers(monkeypatch: pytest.MonkeyPatch) -> None:
             200,
             json={
                 "results": [
-                    {"title": "B", "url": "https://t/b", "content": "Deal at ₹2,499 today"},
-                    {"title": "C", "url": "https://t/c", "content": "no price"},
+                    {
+                        "title": "B",
+                        "url": "https://www.amazon.in/b/dp/B0TEST0003",
+                        "content": "Deal at ₹2,499 today",
+                    },
+                    {"title": "C", "url": "https://www.amazon.in/c/dp/B0TEST0004", "content": "-"},
+                    {"title": "Blog", "url": "https://blog.test/b", "content": "From ₹2,299"},
                 ]
             },
         )
@@ -186,10 +191,30 @@ def test_serpapi_and_tavily_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TAVILY_API_KEY", "k")
     provider = ProductSearchProvider(IntegrationHttpClient(transport=httpx.MockTransport(tavily)))
     data = asyncio.run(provider.call("search", {"query": "b", "max_results": 5}))
+    assert [p["url"] for p in data["products"]] == ["https://www.amazon.in/b/dp/B0TEST0003"]
     assert (
         data["products"][0]["price"] == 2499
         and data["products"][0]["specs"]["price_source"] == "from snippet"
+        and data["products"][0]["seller"] == "Amazon"
     )
     monkeypatch.delenv("TAVILY_API_KEY")
     with pytest.raises(IntegrationFailure):
         asyncio.run(provider.call("search", {"query": "b", "max_results": 5}))
+
+
+def test_store_search_includes_must_haves() -> None:
+    from agentos.adapters.shopping import search_query
+    from agentos.domain.shopping import Requirements
+
+    req = Requirements.model_validate(
+        {
+            "query": "laptop college",
+            "budget_max": 60000,
+            "currency": "INR",
+            "must_have": ["16GB"],
+            "nice_to_have": [],
+            "exclude": [],
+            "notes": [],
+        }
+    )
+    assert search_query(req) == "laptop college 16GB"

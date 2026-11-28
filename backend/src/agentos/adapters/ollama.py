@@ -65,6 +65,32 @@ def is_plan(schema: dict[str, Any]) -> bool:
     )
 
 
+PROSE_MIN_CHARS = 8000
+# Greedy decoding (temperature 0) lets a small model loop on one sentence until the token cap
+# cuts the reply off. A repetition penalty stops that, but it would also push away text that
+# must repeat exactly (plan task ids, code in find/replace edits, quotes copied from sources),
+# so it applies only when the whole output is one long prose field (notes, outline, script).
+PROSE_OPTIONS = {"repeat_penalty": 1.15, "repeat_last_n": 512}
+# The penalty alone can turn a loop into an endless list of new points, so long prose also
+# gets a length budget well inside the output token cap.
+PROSE_RULES = (
+    "Length rule: write at most about 700 words in total. Cover each point once, keep any "
+    "list of limitations or gaps to five items or fewer, then end the text and close the JSON."
+)
+
+
+def is_prose(schema: dict[str, Any]) -> bool:
+    props = schema.get("properties")
+    if not isinstance(props, dict) or len(props) != 1:
+        return False
+    (field,) = props.values()
+    return (
+        isinstance(field, dict)
+        and field.get("type") == "string"
+        and int(field.get("maxLength", 0)) >= PROSE_MIN_CHARS
+    )
+
+
 class OllamaExecutor(ResponsesExecutor):
     provider_name = "ollama"
     request_path = "/api/chat"
@@ -112,6 +138,8 @@ class OllamaExecutor(ResponsesExecutor):
         self, agent: AgentDefinition, inputs: dict[str, Any], max_tokens: int
     ) -> dict[str, Any]:
         rules = [OUTPUT_RULES] + ([PLAN_RULES] if is_plan(agent.output_schema) else [])
+        if is_prose(agent.output_schema):
+            rules.append(PROSE_RULES)
         return {
             "model": self.settings.model,
             "messages": [
@@ -131,6 +159,7 @@ class OllamaExecutor(ResponsesExecutor):
                 "temperature": 0,
                 "num_predict": max_tokens,
                 "num_ctx": self.settings.local_context_tokens,
+                **(PROSE_OPTIONS if is_prose(agent.output_schema) else {}),
             },
         }
 

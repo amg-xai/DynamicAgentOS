@@ -94,3 +94,16 @@ def test_results_are_still_validated_against_the_registered_schema() -> None:
         run({"notes": "x", "extra": 1}, [])  # not in the registered schema
     with pytest.raises(ProviderFailure):
         run('{"notes": "unterminated', [])  # truncated output
+
+
+def test_repetition_penalty_only_for_long_prose_outputs() -> None:
+    from pathlib import Path
+
+    from agentos.adapters.manifests import load_registry
+    from agentos.adapters.ollama import is_prose
+
+    root = Path(__file__).resolve().parents[2] / "packages"
+    prose = {a.id for a in load_registry(root).agents() if is_prose(a.output_schema)}
+    # Notes, outline and script loop under greedy decoding; planners, code edits and
+    # source-quoting agents must repeat text exactly, so they never get the penalty.
+    assert prose == {"student_notes", "creator_outline", "creator_script"}

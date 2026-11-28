@@ -31,7 +31,31 @@ def setup_sample(root: Path) -> Path:
 LOCAL_MODEL_DIR = Path(".agentos") / "local-model"
 
 
-def provision_local_model(root: Path, model: str, endpoint: str, days: int) -> tuple[Path, Path]:
+CLOUD_MODEL_DIR = Path(".agentos") / "cloud-model"
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_SPEND = (
+    "OpenRouter prepaid credits: spending cannot exceed the account's credit balance, and this "
+    "policy allows at most 26 model requests before it must be provisioned again."
+)
+
+
+def provision_cloud_model(root: Path, model: str, endpoint: str, days: int) -> tuple[Path, Path]:
+    """A fresh request policy and ledger for a cloud model on OpenRouter (prepaid, so spend is
+    capped by the account balance), at fixed paths that .env names. Same 26-request budget."""
+    return provision_local_model(
+        root, model, endpoint, days, directory=CLOUD_MODEL_DIR, spend=OPENROUTER_SPEND
+    )
+
+
+def provision_local_model(
+    root: Path,
+    model: str,
+    endpoint: str,
+    days: int,
+    *,
+    directory: Path = LOCAL_MODEL_DIR,
+    spend: str = "Local Ollama on this computer (loopback, cloud disabled); no paid API is used.",
+) -> tuple[Path, Path]:
     """A fresh request policy and ledger for the local Ollama model, at fixed paths that .env
     names. The previous pair is kept with a timestamp, never deleted. Run it again when the
     allowance is used up or the policy expires."""
@@ -39,7 +63,7 @@ def provision_local_model(root: Path, model: str, endpoint: str, days: int) -> t
 
     from agentos.adapters.live_limits import LiveRequestLedger, LiveRequestPolicy
 
-    directory = root / LOCAL_MODEL_DIR
+    directory = root / directory
     directory.mkdir(parents=True, exist_ok=True)
     now = datetime.now(UTC)
     stamp = now.strftime("%Y%m%d%H%M%S%f")
@@ -48,7 +72,7 @@ def provision_local_model(root: Path, model: str, endpoint: str, days: int) -> t
         if path.exists():
             path.rename(path.with_name(f"{path.stem}-{stamp}{path.suffix}"))
     policy = LiveRequestPolicy(
-        session_id=f"local_{stamp}",
+        session_id=f"{'local' if directory.name == 'local-model' else 'cloud'}_{stamp}",
         endpoint=endpoint,
         model=model,
         expires_at=now + timedelta(days=days),
@@ -59,8 +83,7 @@ def provision_local_model(root: Path, model: str, endpoint: str, days: int) -> t
         max_output_tokens=4096,
         max_request_bytes=200_000,
         provider_spend_control_confirmed=True,
-        spend_control_reference="Local Ollama on this computer (loopback, cloud disabled); "
-        "no paid API is used.",
+        spend_control_reference=spend,
     )
     policy_path.write_text(policy.model_dump_json(indent=2), encoding="utf-8")
     LiveRequestLedger.initialize(ledger_path, policy)
@@ -70,7 +93,8 @@ def provision_local_model(root: Path, model: str, endpoint: str, days: int) -> t
 def main() -> None:
     parser = argparse.ArgumentParser(description="AgentOS local Mission Control")
     parser.add_argument(
-        "command", choices=("serve", "setup-sample", "doctor", "google-auth", "local-model")
+        "command",
+        choices=("serve", "setup-sample", "doctor", "google-auth", "local-model", "cloud-model"),
     )
     parser.add_argument(
         "--model", default="qwen3:8b", help="local-model: installed Ollama model tag"
@@ -135,6 +159,15 @@ def main() -> None:
         endpoint = os.environ.get("AGENTOS_MODEL_URL", "http://127.0.0.1:11434")
         policy, ledger = provision_local_model(root, args.model, endpoint, args.days)
         print(f"Local model policy for {args.model} at {endpoint}: {policy}")
+        print(f"Request ledger (26 requests, {args.days} days): {ledger}")
+        print("Restart AgentOS to use it. Run this again when the allowance is used up.")
+        return
+    if args.command == "cloud-model":
+        if not 1 <= args.days <= 365:
+            parser.error("--days must be between 1 and 365")
+        model = args.model if args.model != "qwen3:8b" else "openai/gpt-4.1-mini"
+        policy, ledger = provision_cloud_model(root, model, OPENROUTER_URL, args.days)
+        print(f"Cloud model policy for {model} on OpenRouter: {policy}")
         print(f"Request ledger (26 requests, {args.days} days): {ledger}")
         print("Restart AgentOS to use it. Run this again when the allowance is used up.")
         return

@@ -107,3 +107,18 @@ def test_repetition_penalty_only_for_long_prose_outputs() -> None:
     # Notes, outline and script loop under greedy decoding; planners, code edits and
     # source-quoting agents must repeat text exactly, so they never get the penalty.
     assert prose == {"student_notes", "creator_outline", "creator_script"}
+
+
+def test_openrouter_uses_only_its_own_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agentos.adapters.ollama import create_model_executor
+    from agentos.adapters.provider import ModelSettings, OpenRouterExecutor
+
+    monkeypatch.setenv("AGENTOS_MODEL", "openai/gpt-4.1-mini")
+    monkeypatch.setenv("AGENTOS_MODEL_PROVIDER", "openrouter")
+    monkeypatch.setenv("AGENTOS_MODEL_KEY", "other-provider-key")
+    assert ModelSettings.from_environment() is None  # no OpenRouter key: never borrow another
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    settings = ModelSettings.from_environment()
+    assert settings is not None and settings.base_url == "https://openrouter.ai/api/v1"
+    assert settings.api_key is not None and settings.api_key.get_secret_value() == "sk-or-test"
+    assert isinstance(create_model_executor(settings), OpenRouterExecutor)

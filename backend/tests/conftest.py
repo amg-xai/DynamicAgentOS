@@ -10,7 +10,16 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 
 
-SECRET_PREFIXES = ("GOOGLE_", "TAVILY_", "TELEGRAM_", "GROQ_", "FIRECRAWL_", "SERPAPI_", "AMADEUS_")
+SECRET_PREFIXES = (
+    "GOOGLE_",
+    "TAVILY_",
+    "TELEGRAM_",
+    "GROQ_",
+    "FIRECRAWL_",
+    "SERPAPI_",
+    "AMADEUS_",
+    "OPENROUTER_",
+)
 
 
 @pytest.fixture(autouse=True)

@@ -11,6 +11,7 @@ from agentos.adapters.provider import (
     ProviderAuthenticationFailure,
     ProviderFailure,
     ProviderRateLimitFailure,
+    OpenRouterExecutor,
     ResponsesExecutor,
 )
 from agentos.domain.agents import AgentDefinition
@@ -234,5 +235,7 @@ def create_model_executor(
     settings: ModelSettings, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> ResponsesExecutor:
     """Explicit selection; availability failure never changes the provider or execution mode."""
-    executor = OllamaExecutor if settings.provider == "ollama" else ResponsesExecutor
+    executor = {"ollama": OllamaExecutor, "openrouter": OpenRouterExecutor}.get(
+        settings.provider, ResponsesExecutor
+    )
     return executor(settings, transport=transport)

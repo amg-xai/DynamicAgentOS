@@ -31,7 +31,7 @@ class ProviderRateLimitFailure(ProviderFailure):
 
 
 class ModelSettings(Definition):
-    provider: Literal["responses", "ollama", "groq"] = "responses"
+    provider: Literal["responses", "ollama", "groq", "openrouter"] = "responses"
     model: Text
     base_url: str = "https://api.openai.com/v1"
     api_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
@@ -106,35 +106,40 @@ class ModelSettings(Definition):
         if not model:
             return None
         provider = os.environ.get("AGENTOS_MODEL_PROVIDER", "responses")
-        if provider not in {"responses", "ollama", "groq"}:
+        if provider not in {"responses", "ollama", "groq", "openrouter"}:
             raise ValueError("Unknown model provider")
         endpoint = os.environ.get(
             "AGENTOS_MODEL_URL",
             "http://127.0.0.1:11434"
             if provider == "ollama"
-            else (
-                "https://api.groq.com/openai/v1"
-                if provider == "groq"
-                else "https://api.openai.com/v1"
-            ),
+            else {
+                "groq": "https://api.groq.com/openai/v1",
+                # OpenRouter speaks the same Responses API (structured JSON output included).
+                "openrouter": "https://openrouter.ai/api/v1",
+            }.get(provider, "https://api.openai.com/v1"),
         )
         key = (
             None
             if provider == "ollama"
             else (
-                os.environ.get("AGENTOS_MODEL_KEY")
-                or os.environ.get("GROQ_API_KEY")
-                or os.environ.get("OPENAI_API_KEY")
+                # Its own key only: never send another provider's key to OpenRouter.
+                os.environ.get("OPENROUTER_API_KEY")
+                if provider == "openrouter"
+                else (
+                    os.environ.get("AGENTOS_MODEL_KEY")
+                    or os.environ.get("GROQ_API_KEY")
+                    or os.environ.get("OPENAI_API_KEY")
+                )
             )
         )
+        if provider == "openrouter" and not key:
+            return None
         if urlsplit(endpoint).hostname == "api.openai.com" and not key:
             return None
         policy_path = os.environ.get("AGENTOS_LIVE_REQUEST_POLICY")
         ledger_path = os.environ.get("AGENTOS_LIVE_REQUEST_LEDGER")
         return cls(
-            provider="ollama"
-            if provider == "ollama"
-            else ("groq" if provider == "groq" else "responses"),
+            provider=provider if provider in {"ollama", "groq", "openrouter"} else "responses",
             model=model,
             base_url=endpoint,
             api_key=SecretStr(key) if key else None,
@@ -284,3 +289,10 @@ class ResponsesExecutor:
     @staticmethod
     def _reject_constant(value: str) -> None:
         raise ValueError("Non-finite JSON values are not supported")
+
+
+class OpenRouterExecutor(ResponsesExecutor):
+    """OpenRouter's Responses API: the same request and validation as the default cloud path,
+    with only OpenRouter's own key (OPENROUTER_API_KEY) and the same request budget."""
+
+    provider_name = "openrouter"

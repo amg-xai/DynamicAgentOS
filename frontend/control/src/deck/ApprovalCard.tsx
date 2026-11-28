@@ -3,7 +3,7 @@
 // ever approved automatically. Reject leaves nothing staged to run. Esc closes without
 // deciding. After a decision, the events it produced (from the log) slide in as an audit trail.
 import { useEffect, useRef, useState } from "react";
-import { prepareStoreTab } from "@/food/shopping";
+import { prepareApprovalTab } from "@/lib/approvalSites";
 import { AnimatePresence, motion } from "motion/react";
 import { api, ApiError, type ActionApproval, type Approval, type Mission, type MissionEvent } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
@@ -53,8 +53,8 @@ export default function ApprovalCard({
     setError(null);
     try {
       if (item.kind === "result") {
-        // Food: open the store tab now (within your press); it goes to the store once approved.
-        const store = decision === "approve" ? prepareStoreTab(item.mission) : null;
+        // Open the result's site now (within your press); it loads, filled in, once approved.
+        const store = decision === "approve" ? prepareApprovalTab(item.mission) : null;
         try {
           const current = await api.mission(item.mission.id); // the decision binds to the current version
           await api.decide(item.approval, current.version, decision);

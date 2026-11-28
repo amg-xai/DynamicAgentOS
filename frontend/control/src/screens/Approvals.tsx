@@ -1,7 +1,7 @@
 // The approvals inbox. Approve is always press-and-hold, the exact digest is visible and sent
 // back, and nothing is ever approved automatically.
 import { useState, type ReactNode } from "react";
-import { prepareStoreTab } from "@/food/shopping";
+import { prepareApprovalTab, siteFor } from "@/lib/approvalSites";
 import { AnimatePresence, motion } from "motion/react";
 import { api, ApiError, type ActionApproval, type Approval, type Mission } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
@@ -97,12 +97,13 @@ function ResultReview({ mission, onDone }: { mission: Mission; onDone: () => voi
                 <JsonView value={a.payload.outputs} className="mt-2" />
               </details>
               <Digest value={a.payload_digest} />
+              <OpensOn mission={mission} />
               <Decision
                 label="approve result"
                 onApprove={async () => {
-                  // Food: open the store tab now (within your press); it goes to the store
-                  // with the first item searched once the approval is recorded.
-                  const store = prepareStoreTab(mission);
+                  // Open the result's site now (within your press); it loads with the details
+                  // filled in once the approval is recorded, and closes if approval fails.
+                  const store = prepareApprovalTab(mission);
                   try {
                     const updated = await api.decide(a, mission.version, "approve");
                     onDone();
@@ -234,5 +235,17 @@ export default function Approvals() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Where approving this result takes you (filled in, never submitted for you). */
+function OpensOn({ mission }: { mission: Mission }) {
+  const site = mission.planning?.contract === "food_v1" ? { label: "your chosen store", copy: undefined } : siteFor(mission);
+  if (!site) return null;
+  return (
+    <p className="text-xs text-slate-400">
+      Approving opens <span className="font-semibold text-cyan">{site.label}</span> with the details filled in
+      {site.copy ? " (the text is copied to your clipboard to paste)" : ""}. Nothing is booked, bought, sent or posted until you do it there.
+    </p>
   );
 }

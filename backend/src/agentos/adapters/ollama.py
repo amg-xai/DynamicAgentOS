@@ -8,10 +8,10 @@ import httpx
 
 from agentos.adapters.provider import (
     ModelSettings,
+    OpenRouterExecutor,
     ProviderAuthenticationFailure,
     ProviderFailure,
     ProviderRateLimitFailure,
-    OpenRouterExecutor,
     ResponsesExecutor,
 )
 from agentos.domain.agents import AgentDefinition
@@ -171,7 +171,9 @@ class OllamaExecutor(ResponsesExecutor):
         if path != self.request_path or target is None:
             return await super().request_json(client, method, path, **kwargs)
         mission_id, task_id, agent_id = target
-        content, last, received = [], None, 0
+        content: list[str] = []
+        last: dict[str, Any] | None = None
+        received = 0
         buffer = b""
         async with client.stream(method, self.settings.base_url + path, **kwargs) as response:
             if response.status_code in {401, 403}:

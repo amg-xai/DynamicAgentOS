@@ -63,7 +63,7 @@ def store_offers(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _inr(params: dict[str, Any]) -> bool:
-    return params.get("currency", "INR") == "INR"
+    return bool(params.get("currency", "INR") == "INR")
 
 
 def parse_price(text: str) -> float | None:

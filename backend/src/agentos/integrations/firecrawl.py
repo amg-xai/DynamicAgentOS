@@ -90,7 +90,7 @@ async def product_search(
     items = await _search(http, key, body)
     products = []
     for item in items[:limit]:
-        extracted = item.get("json") if isinstance(item.get("json"), dict) else {}
+        extracted: dict[str, Any] = item["json"] if isinstance(item.get("json"), dict) else {}
         price = _number(extracted.get("price")) or parse_price(str(item.get("description") or ""))
         if price is None:
             continue

@@ -181,7 +181,10 @@ test('session refuses permissions, popups, subframes, remote requests, and unsaf
 
 test('registered site links open in the default browser; nothing else does', () => {
   const domains = ['blinkit.com', 'zepto.com'];
-  assert.equal(externalURL('https://blinkit.com/s/?q=tomato', domains), 'https://blinkit.com/s/?q=tomato');
+  assert.equal(
+    externalURL('https://blinkit.com/s/?q=tomato', domains),
+    'https://blinkit.com/s/?q=tomato',
+  );
   assert.ok(externalURL('https://www.zepto.com/search?query=milk', domains));
   for (const url of [
     'http://blinkit.com/s/?q=x',

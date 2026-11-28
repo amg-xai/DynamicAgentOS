@@ -12,6 +12,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from agentos.domain.missions import MissionEvent, MissionStatus
+from agentos.services.live_text import State
 
 # A mission at rest: nothing more will be written until someone acts on it.
 SETTLED = frozenset(
@@ -38,7 +39,7 @@ async def mission_stream(
     load_events: Callable[[int, int], Awaitable[list[MissionEvent]]],
     load_state: Callable[[], Awaitable[tuple[MissionStatus, bool]]],
     disconnected: Callable[[], Awaitable[bool]],
-    load_live: Callable[[dict[str, tuple[int, str]]], list[dict[str, object]]] | None = None,
+    load_live: Callable[[dict[str, tuple[int, State]]], list[dict[str, object]]] | None = None,
     poll_seconds: float = 0.25,
     idle_seconds: float = 120.0,
     max_seconds: float = 900.0,
@@ -53,7 +54,7 @@ async def mission_stream(
     """
     started = last_activity = last_beat = clock()
     cursor = after
-    seen: dict[str, tuple[int, str]] = {}
+    seen: dict[str, tuple[int, State]] = {}
     yield "retry: 2000\n\n"
     while True:
         if await disconnected():

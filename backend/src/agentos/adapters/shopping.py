@@ -30,6 +30,7 @@ def search_query(requirements: Requirements) -> str:
     words = " ".join([requirements.query, *requirements.must_have])
     return words[:200]  # the product_search tool accepts at most 200 characters
 
+
 class PriceHistoryTool:
     """Prices AgentOS observed in earlier shopping missions: honest, local, no scraping."""
 

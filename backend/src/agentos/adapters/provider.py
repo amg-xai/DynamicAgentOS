@@ -121,8 +121,8 @@ class ModelSettings(Definition):
         key = (
             None
             if provider == "ollama"
+            # Its own key only: never send another provider's key to OpenRouter.
             else (
-                # Its own key only: never send another provider's key to OpenRouter.
                 os.environ.get("OPENROUTER_API_KEY")
                 if provider == "openrouter"
                 else (
@@ -139,7 +139,15 @@ class ModelSettings(Definition):
         policy_path = os.environ.get("AGENTOS_LIVE_REQUEST_POLICY")
         ledger_path = os.environ.get("AGENTOS_LIVE_REQUEST_LEDGER")
         return cls(
-            provider=provider if provider in {"ollama", "groq", "openrouter"} else "responses",
+            provider=(
+                "ollama"
+                if provider == "ollama"
+                else "groq"
+                if provider == "groq"
+                else "openrouter"
+                if provider == "openrouter"
+                else "responses"
+            ),
             model=model,
             base_url=endpoint,
             api_key=SecretStr(key) if key else None,

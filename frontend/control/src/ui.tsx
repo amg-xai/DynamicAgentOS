@@ -1,9 +1,9 @@
 // Shared UI primitives. Plain Tailwind; the React Bits effects are layered on top in screens.
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import DecryptedText from "@/components/rb/DecryptedText";
 import ShinyText from "@/components/rb/ShinyText";
 import { cn } from "@/lib/utils";
 import { usePerf } from "@/lib/perf";
+import KineticText from "@/components/KineticText";
 
 export const STATUS_COLOR: Record<string, string> = {
   PENDING: "#64748b",
@@ -55,12 +55,12 @@ export function ScreenTitle({ kicker, title, children }: { kicker: string; title
   const { lite } = usePerf();
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <div className="mb-2 font-mono text-xs uppercase tracking-[0.3em] text-cyan/80">
+      <div data-ghost={kicker.split(/\s+/)[0]?.toUpperCase()}>
+        <div className="type-kicker mb-3 font-mono text-xs uppercase text-cyan/80">
           {lite ? kicker : <ShinyText text={kicker} color="#3df5ffaa" shineColor="#ffffff" speed={3} />}
         </div>
-        <h1 className="text-4xl font-bold tracking-tight text-white md:text-5xl">
-          {lite ? title : <DecryptedText text={title} animateOn="view" sequential revealDirection="start" speed={35} />}
+        <h1 className="type-hero text-[clamp(2.4rem,5vw,4.6rem)]">
+          <KineticText text={title} />
         </h1>
       </div>
       {children}

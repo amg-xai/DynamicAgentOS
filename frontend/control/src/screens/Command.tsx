@@ -11,6 +11,7 @@ import { usePerf } from "@/lib/perf";
 import { go } from "@/lib/router";
 import { lookOf } from "@/roles";
 import { Button, StatusPill, timeAgo } from "@/ui";
+import KineticText from "@/components/KineticText";
 
 const HeroHelix = lazy(() => import("@/components/HeroHelix"));
 
@@ -224,12 +225,16 @@ export default function Command() {
     <div className="space-y-10">
       <div className="grid items-center gap-8 lg:grid-cols-[1fr_1.1fr]">
         <div>
-          <div className="mb-3 font-mono text-xs uppercase tracking-[0.35em] text-cyan/80">Command deck</div>
-          <h1 className="text-5xl font-bold leading-[1.05] tracking-tight text-white md:text-6xl">
-            Your agents,
-            <br />
-            <span className="bg-gradient-to-r from-cyan via-violet to-amber bg-clip-text text-transparent">one orchestrator.</span>
-          </h1>
+          <div data-ghost="AGENTS">
+            <div className="type-kicker mb-4 font-mono text-xs uppercase text-cyan/80">Command deck</div>
+            <h1 className="type-hero text-[clamp(2.8rem,5.2vw,5.6rem)]">
+              <KineticText text="Your agents," />
+              <br />
+              <span className="type-glow">
+                <KineticText text="one orchestrator." delay={0.3} />
+              </span>
+            </h1>
+          </div>
           <p className="mt-5 max-w-md text-slate-400">
             Describe a goal. AgentOS routes it to a role, plans a mission, and stops for your approval before anything
             leaves this machine.

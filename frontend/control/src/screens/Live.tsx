@@ -6,7 +6,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Mission } from "@/api";
 import CountUp from "@/components/rb/CountUp";
-import DecryptedText from "@/components/rb/DecryptedText";
 import ShinyText from "@/components/rb/ShinyText";
 import { pushFeed, type FeedItem } from "@/deck/activity";
 import ActivityFeed from "@/deck/ActivityFeed";
@@ -19,6 +18,7 @@ import { runsOf, totals, wallOrder } from "@/live/model";
 import { useLive } from "@/live/useLive";
 import { lookOf } from "@/roles";
 import { Button, Panel } from "@/ui";
+import KineticText from "@/components/KineticText";
 
 const RECENT_MS = 20 * 60_000;
 const MAX_WATCH = 5;
@@ -102,8 +102,11 @@ export default function Live() {
           <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.35em] text-cyan-300">
             <Radio size={13} className={busy ? "animate-pulse" : ""} /> Live
           </div>
-          <h1 className="mt-1 text-4xl font-bold text-white md:text-5xl">
-            <DecryptedText text="Agents at work" animateOn="view" speed={40} />
+          <h1 className="type-hero mt-2 text-[clamp(2.4rem,5vw,4.6rem)]" data-ghost="LIVE">
+            <KineticText text="Agents at " />
+            <span className="type-glow">
+              <KineticText text="work" delay={0.2} />
+            </span>
           </h1>
           <p className="mt-2 max-w-xl text-sm">
             <ShinyText text="Every step below is a logged event or text a model is writing right now. Nothing is simulated." color="#94a3b8" shineColor="#ffffff" speed={3} />

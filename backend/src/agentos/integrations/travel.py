@@ -7,7 +7,9 @@
   automated. Trains and buses have no free API; they are labelled estimates.
 """
 
+import asyncio
 import re
+import time
 from typing import Any
 
 from agentos.integrations.base import IntegrationFailure, secret
@@ -19,6 +21,7 @@ OVERPASS_ENDPOINTS = (
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 )
 OSRM = "https://router.project-osrm.org/table/v1/driving/"
 AMADEUS = "https://test.api.amadeus.com"
@@ -27,9 +30,18 @@ RATE_LIMITS = {
     "overpass-api.de": 1.0,
     "overpass.kumi.systems": 1.0,
     "overpass.private.coffee": 1.0,
+    "maps.mail.ru": 1.0,
     "router.project-osrm.org": 1.0,
 }
 _FEE = re.compile(r"(\d[\d,]*)")
+# Overpass is often slow under load. Ask the main instance first; if it has not answered
+# within HEDGE_SECONDS (or fails), ask the mirrors too and take the first answer. The whole
+# search is capped, then the caller falls back to the labelled offline sample.
+HEDGE_SECONDS = 4.0
+OVERPASS_DEADLINE = 25.0
+# Attractions in a city barely change: a repeat trip to the same place reuses the answer.
+ATTRACTIONS_TTL = 24 * 3600.0
+_attractions_cache: dict[str, tuple[float, Any]] = {}
 
 
 def slug(text: str) -> str:
@@ -58,22 +70,12 @@ class PlacesProvider:
         lat, lon = float(found[0]["lat"]), float(found[0]["lon"])
         around = f"(around:12000,{lat},{lon})"
         query = (
-            "[out:json][timeout:25];("
+            "[out:json][timeout:20];("
             f'nwr["tourism"~"^(attraction|museum|viewpoint|zoo|theme_park)$"]["name"]{around};'
             f'nwr["historic"~"^(fort|castle|palace|monument|archaeological_site)$"]["name"]{around};'
             ");out center 60;"
         )
-        data: Any = None
-        for endpoint in OVERPASS_ENDPOINTS:
-            try:
-                data = await self.http.request_json(
-                    "POST", endpoint, form={"data": query}, timeout_seconds=30
-                )
-                break
-            except IntegrationFailure:
-                continue
-        if data is None:
-            raise IntegrationFailure("unavailable", "OpenStreetMap attraction search is busy")
+        data = await self._overpass(query)
         attractions: dict[str, dict[str, Any]] = {}
         for element in data.get("elements", []) if isinstance(data, dict) else []:
             tags = element.get("tags") or {}
@@ -106,6 +108,43 @@ class PlacesProvider:
             },
             "attractions": ranked[: params.get("limit", 30)],
         }
+
+    async def _overpass(self, query: str) -> Any:
+        hit = _attractions_cache.get(query)
+        if hit and time.monotonic() - hit[0] <= ATTRACTIONS_TTL:
+            return hit[1]
+
+        async def ask(endpoint: str) -> Any:
+            return await self.http.request_json(
+                "POST", endpoint, form={"data": query}, timeout_seconds=20
+            )
+
+        main, *mirrors = OVERPASS_ENDPOINTS
+        running = {asyncio.ensure_future(ask(main))}
+        hedged = False
+        deadline = time.monotonic() + OVERPASS_DEADLINE
+        try:
+            while running:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                wait = remaining if hedged else min(HEDGE_SECONDS, remaining)
+                done, running = await asyncio.wait(
+                    running, timeout=wait, return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in done:
+                    if not task.cancelled() and task.exception() is None:
+                        data = task.result()
+                        _attractions_cache[query] = (time.monotonic(), data)
+                        return data
+                if not hedged and (not running or not done):
+                    # The main instance failed or is slow: ask the mirrors as well.
+                    running |= {asyncio.ensure_future(ask(endpoint)) for endpoint in mirrors}
+                    hedged = True
+        finally:
+            for task in running:
+                task.cancel()
+        raise IntegrationFailure("unavailable", "OpenStreetMap attraction search is busy")
 
 
 class RoutingProvider:

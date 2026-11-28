@@ -297,3 +297,30 @@ def test_overpass_falls_back_to_mirrors() -> None:
     places = asyncio.run(PlacesProvider(http).call("search", {"destination": "X", "limit": 5}))
     assert [a["name"] for a in places["attractions"]] == ["Fort"]
     assert "overpass.kumi.systems" in hosts
+
+
+def test_slow_overpass_is_hedged_with_mirrors(monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    from agentos.integrations import travel
+
+    monkeypatch.setattr(travel, "HEDGE_SECONDS", 0.05)
+    monkeypatch.setattr(travel, "_attractions_cache", {})
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "nominatim.openstreetmap.org":
+            return httpx.Response(200, json=[{"lat": "3", "lon": "4", "display_name": "Y"}])
+        if request.url.host == "overpass-api.de":
+            await asyncio.sleep(5)  # overloaded main instance
+        fort = {"type": "node", "lat": 3, "lon": 4, "tags": {"name": "Fort", "historic": "fort"}}
+        return httpx.Response(200, json={"elements": [fort]})
+
+    http = IntegrationHttpClient(transport=httpx.MockTransport(handler))
+    provider = PlacesProvider(http)
+    started = time.monotonic()
+    places = asyncio.run(provider.call("search", {"destination": "Y", "limit": 5}))
+    assert [a["name"] for a in places["attractions"]] == ["Fort"]
+    assert time.monotonic() - started < 3  # a mirror answered; the slow main was not awaited
+    started = time.monotonic()
+    asyncio.run(provider.call("search", {"destination": "Y", "limit": 5}))
+    assert time.monotonic() - started < 1  # the same city again: remembered

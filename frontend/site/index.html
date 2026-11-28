@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101923">
+  <meta name="color-scheme" content="dark light">
+  <script src="theme.js"></script>
   <meta name="description" content="AgentOS: an interactive study of single-agent MCP and hierarchical multi-agent orchestration for enterprise workflows.">
   <title>AgentOS — The architecture of dependable work</title>
   <link rel="stylesheet" href="fonts/fonts.css">
@@ -15,6 +17,7 @@
   <link rel="stylesheet" href="creature.css">
   <link rel="stylesheet" href="threed.css">
   <link rel="stylesheet" href="type.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -22,6 +25,7 @@
   <header class="nav" id="top">
     <a class="brand" href="#top" aria-label="AgentOS home"><span class="brand-symbol"><i></i><i></i><i></i></span><span>Agent<span class="brand-accent">OS</span><small> / RESEARCH INTERFACE</small></span></a>
     <nav aria-label="Main navigation" id="main-nav"><a href="#question">The question</a><a href="#lab">Interactive lab</a><a href="#method">Method</a><a href="#live">Live system</a></nav>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Change theme"><span class="theme-toggle-icon" aria-hidden="true"></span><span class="theme-toggle-label">Auto</span></button>
     <a href="#lab" class="nav-cta">Enter the lab <span>↗</span></a>
     <button class="menu-button" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Toggle menu"><span></span><span></span></button>
   </header>

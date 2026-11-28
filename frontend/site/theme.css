@@ -1,0 +1,80 @@
+/* Light and dark themes (theme.js sets html[data-theme]; shared with Mission Control).
+   Dark: every section is night-sky dark; the paper sections (question, method) turn dark.
+   Light: the page, nav, hero and section backgrounds are bone-white; the interactive
+   instruments (lab simulator, comparison, ablation, live console) stay dark, framed as screens,
+   the same way Mission Control keeps its dark panels in light mode. Lime closing band: both. */
+
+/* Theme toggle (nav) */
+/* Brand left, links centred, theme + call to action grouped on the right */
+.nav{justify-content:flex-start;gap:1rem}.nav nav{margin:0 auto}
+.theme-toggle{display:inline-flex;align-items:center;gap:.55rem;padding:.55rem .85rem;border-radius:100px;border:1px solid var(--line);background:transparent;color:inherit;font:500 .58rem var(--mono);letter-spacing:.12em;text-transform:uppercase;transition:background .25s,border-color .25s}
+.theme-toggle:hover{border-color:var(--orange);background:rgba(223,255,112,.08)}
+.theme-toggle-icon{width:.8rem;height:.8rem;border-radius:50%;background:linear-gradient(90deg,currentColor 50%,transparent 50%);box-shadow:inset 0 0 0 1.5px currentColor}
+html[data-theme="dark"] .theme-toggle[data-mode="dark"] .theme-toggle-icon{background:transparent;box-shadow:inset .28rem -.1rem 0 0 currentColor}
+html[data-theme="light"] .theme-toggle[data-mode="light"] .theme-toggle-icon{background:currentColor;box-shadow:0 0 0 2px transparent,0 0 .45rem rgba(89,69,163,.5)}
+@media(max-width:780px){.theme-toggle{margin-left:auto}.theme-toggle-label{display:none}}
+
+/* ---------- Dark: the paper sections go dark ---------- */
+html[data-theme="dark"] .question,html[data-theme="dark"] .method{background:radial-gradient(circle at 92% 18%,rgba(96,80,161,.16),transparent 34%),#121829;color:var(--cream);--orange:#b6a6ff}
+html[data-theme="dark"] .question .section-rail,html[data-theme="dark"] .method .section-rail{color:#aab2c2}
+html[data-theme="dark"] .question-lead>p,html[data-theme="dark"] .method-intro>p:last-child,html[data-theme="dark"] .method-item p{color:#b6bfcc}
+html[data-theme="dark"] .question-aside{border-color:#3d4462}
+html[data-theme="dark"] .question-aside>span,html[data-theme="dark"] .architecture-head,html[data-theme="dark"] .method-no{color:#8e97a8}
+html[data-theme="dark"] .question-aside p{color:#e7e4dc}
+html[data-theme="dark"] .architecture-card.baseline{background:#1b2236;color:var(--cream)}
+html[data-theme="dark"] .architecture-card.baseline p{color:#aab3c0}
+html[data-theme="dark"] .method-list,html[data-theme="dark"] .method-item{border-color:#2f3652}
+html[data-theme="dark"] .method-item h3{color:var(--cream)}
+html[data-theme="dark"] .method-item:hover h3,html[data-theme="dark"] .method-icon{color:var(--orange)}
+html[data-theme="dark"] .question h2,html[data-theme="dark"] .method h2{color:#f4f2ea;text-shadow:0 0 .6em rgba(207,233,255,.10),0 .04em .02em rgba(0,0,0,.35)}
+html[data-theme="dark"] .question h2 em,html[data-theme="dark"] .method h2 em{color:#b6a6ff;filter:drop-shadow(0 0 .3em rgba(159,137,239,.45))}
+html[data-theme="dark"] .question [data-ghost]::before,html[data-theme="dark"] .method [data-ghost]::before{-webkit-text-stroke-color:rgba(255,255,255,.08)}
+html[data-theme="dark"] .ablation{box-shadow:0 0 0 1px #2f3652}
+
+/* ---------- Light: bone-white page, dark instruments ---------- */
+html[data-theme="light"]{--line:rgba(21,26,43,.14)}
+html[data-theme="light"] body{background:#f4f1ea;color:var(--ink)}
+html[data-theme="light"] .grain{opacity:.02}
+/* Nav */
+html[data-theme="light"] .nav{background:rgba(246,243,236,.88);border-bottom-color:rgba(21,26,43,.1);color:var(--ink)}
+html[data-theme="light"] .nav nav a{color:#4a5363}
+html[data-theme="light"] .nav nav a:hover,html[data-theme="light"] .brand-accent,html[data-theme="light"] .nav-cta span{color:#5945a3}
+html[data-theme="light"] .brand small{color:#6b7280}
+html[data-theme="light"] .brand-symbol i:nth-child(2){background:#5945a3}
+html[data-theme="light"] .nav-cta{border-color:rgba(89,69,163,.35);color:var(--ink)}
+html[data-theme="light"] .nav-cta:hover{background:#5945a3;border-color:#5945a3;color:#fff}
+html[data-theme="light"] .nav-cta:hover span{color:#fff}
+html[data-theme="light"] .menu-button span{background:var(--ink)}
+html[data-theme="light"] .theme-toggle:hover{border-color:#5945a3;background:rgba(89,69,163,.07)}
+@media(max-width:780px){html[data-theme="light"] .nav nav{background:#f4f1ea}}
+/* Hero */
+html[data-theme="light"] .hero{background:radial-gradient(circle at 80% 48%,rgba(124,99,224,.16),transparent 36%),radial-gradient(circle at 12% 90%,rgba(223,255,112,.22),transparent 30%),linear-gradient(150deg,#f7f4ee 10%,#ece8f3 100%);color:var(--ink)}
+html[data-theme="light"] .hero-grid{opacity:.5;filter:invert(1)}
+html[data-theme="light"] .hero-topline,html[data-theme="light"] .hero-bottom,html[data-theme="light"] .visual-caption{color:#5d6675}
+html[data-theme="light"] .hero-copy .eyebrow{color:#5945a3}
+html[data-theme="light"] .hero-copy .eyebrow span{color:#6b7280}
+html[data-theme="light"] .hero-summary{color:#3f4856}
+html[data-theme="light"] .hero-actions .quiet-link{color:var(--ink);border-color:rgba(21,26,43,.3)}
+html[data-theme="light"] .pill-button{box-shadow:0 10px 30px rgba(89,69,163,.18),inset 0 0 0 1px rgba(21,26,43,.12)}
+html[data-theme="light"] .visual-halo{border-color:rgba(89,69,163,.16)}
+html[data-theme="light"] .halo-c{border-color:rgba(89,69,163,.22)}
+html[data-theme="light"] .scroll-mark{border-color:rgba(21,26,43,.2);color:#5945a3}
+/* Section rails and light-section text */
+html[data-theme="light"] .lab .section-rail,html[data-theme="light"] .live-system .section-rail{color:#4a5363}
+html[data-theme="light"] .lab{background:radial-gradient(circle at 100% 20%,rgba(124,99,224,.12),transparent 30%),#efebf4;color:var(--ink)}
+html[data-theme="light"] .lab-intro .eyebrow,html[data-theme="light"] .live-intro .eyebrow,html[data-theme="light"] .live-intro code{color:#5945a3}
+html[data-theme="light"] .lab-intro>p,html[data-theme="light"] .live-intro>p,html[data-theme="light"] .compare-intro>p{color:#46515e}
+html[data-theme="light"] .lab-disclaimer{color:#5d6675}
+html[data-theme="light"] .live-system{background:radial-gradient(circle at 0% 0%,rgba(223,255,112,.18),transparent 30%),#f4f1ea;color:var(--ink)}
+/* The instruments stay dark: restore their own ink */
+html[data-theme="light"] .lab-shell,html[data-theme="light"] .compare-shell,html[data-theme="light"] .live-topbar,html[data-theme="light"] .live-metrics,html[data-theme="light"] .live-grid{color:var(--cream);--line:rgba(240,240,255,.17)}
+html[data-theme="light"] .live-topbar,html[data-theme="light"] .live-metrics,html[data-theme="light"] .live-grid{background:#111b27}
+html[data-theme="light"] .lab-shell,html[data-theme="light"] .compare-shell,html[data-theme="light"] .ablation,html[data-theme="light"] .live-topbar,html[data-theme="light"] .live-metrics,html[data-theme="light"] .live-grid{box-shadow:0 24px 60px -28px rgba(21,26,43,.45),0 0 0 1px rgba(21,26,43,.08)}
+/* Display headlines: ink with a soft shadow; accents turn ultraviolet */
+html[data-theme="light"] .hero h1,html[data-theme="light"] .lab h2,html[data-theme="light"] .live-intro h2{color:var(--ink);text-shadow:0 .05em .05em rgba(21,26,43,.10)}
+html[data-theme="light"] .hero h1 em,html[data-theme="light"] .lab h2 em,html[data-theme="light"] .live-intro h2 em{background-image:linear-gradient(100deg,#5945a3 0%,#8b5cf6 40%,#e2583a 70%,#5945a3 100%);filter:drop-shadow(0 .06em .16em rgba(89,69,163,.25))}
+html[data-theme="light"] .type-echo{-webkit-text-stroke-color:rgba(21,26,43,.14)}
+html[data-theme="light"] .hero h1 .type-echo em{background:none;filter:none;-webkit-text-stroke-color:rgba(89,69,163,.3)}
+html[data-theme="light"] .lab [data-ghost]::before,html[data-theme="light"] .live-system [data-ghost]::before{-webkit-text-stroke-color:rgba(21,26,43,.08)}
+html[data-theme="light"] .footer{background:#f4f1ea;color:#5d6675}
+html[data-theme="light"] .footer a{color:#5945a3}

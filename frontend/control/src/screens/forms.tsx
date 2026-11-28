@@ -516,6 +516,17 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
   const name = (id: string) => ideas?.names[id] ?? id.replaceAll("_", " ");
   const grocery = stores.data?.sites.filter((s) => s.category === "grocery") ?? [];
   const saved = stores.data?.preferred.grocery;
+  const store = grocery.find((s) => s.id === (site || saved || "blinkit"));
+  // Same link the Cart agent builds (quote_plus): you open it and check out yourself.
+  const shopLink = (id: string) =>
+    store?.search_url ? store.search_url.replace("{query}", encodeURIComponent(name(id)).replace(/%20/g, "+")) : store?.home_url;
+  const chosen = ideas?.suggestions.find((s) => s.dish_id === picked);
+  const openAll = (ids: string[]) => {
+    for (const id of ids) {
+      const url = shopLink(id);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
 
   const suggestDishes = async () => {
     const found = await run(
@@ -602,6 +613,28 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
                 </button>
               ))}
             </div>
+            {chosen && store && chosen.missing.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/5">
+                <span className="text-xs text-slate-400">Get {chosen.name} ingredients on {store.name}:</span>
+                {chosen.missing.map((id) => (
+                  <a
+                    key={id}
+                    href={shopLink(id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl bg-amber px-3 py-1.5 text-xs font-bold text-void hover:bg-white"
+                  >
+                    {name(id)} ↗
+                  </a>
+                ))}
+                {chosen.missing.length > 1 && (
+                  <button type="button" onClick={() => openAll(chosen.missing)} className="rounded-xl px-3 py-1.5 text-xs font-bold text-amber ring-1 ring-amber/50 hover:bg-amber/10">
+                    Open all on {store.name} ↗
+                  </button>
+                )}
+                <span className="w-full text-[11px] text-slate-500">Opens {store.name} in your browser. AgentOS never adds to a cart, orders or pays.</span>
+              </div>
+            )}
           </div>
         )}
       </div>

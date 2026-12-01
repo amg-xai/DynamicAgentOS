@@ -29,6 +29,8 @@ export function navigationURL(value, origin) {
 
 // A hand-off link to a registered site (packages/sites.json): https, no credentials, and the
 // host is a listed domain or one of its subdomains. These open in the user's own browser.
+const CLIPBOARD_WRITE = 'clipboard-sanitized-write';
+
 export function externalURL(value, domains = []) {
   try {
     const url = new URL(value);
@@ -133,8 +135,12 @@ export function windowOptions(session, demo) {
 
 export function secureWindow(window, session, origin, { domains = [], openExternal } = {}) {
   const contents = window.webContents;
-  session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  session.setPermissionCheckHandler(() => false);
+  // Only writing text to the clipboard (an approved script or notes, to paste on a site).
+  // Reading it, and every other permission, stays refused.
+  session.setPermissionRequestHandler((_contents, permission, callback) =>
+    callback(permission === CLIPBOARD_WRITE),
+  );
+  session.setPermissionCheckHandler((_contents, permission) => permission === CLIPBOARD_WRITE);
   session.setDevicePermissionHandler(() => false);
   session.webRequest.onBeforeRequest((details, callback) =>
     callback({

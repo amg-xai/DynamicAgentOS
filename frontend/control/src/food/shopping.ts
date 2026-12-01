@@ -57,14 +57,35 @@ export function safeStoreUrl(url: string | undefined): string | null {
 export function prepareStoreTab(mission: Mission) {
   const first = mission.planning?.contract === "food_v1" ? safeStoreUrl(cartOf(mission).lines?.[0]?.handoff_url) : null;
   if (!first) return { approved: () => undefined, failed: () => undefined };
+  const pending = openAfterApproval(first);
+  return {
+    approved: () => {
+      pending.approved();
+      go("missions", mission.id, { shop: "1" });
+    },
+    failed: pending.failed,
+  };
+}
+
+/** Inside the desktop app (Electron), whose link handler sends allowed sites to your browser. */
+export const inDesktop = () => typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent);
+
+/**
+ * Open `url` once an approval is recorded. In a browser, a blank tab opens now (while the
+ * press still counts, so it is not blocked as a popup) and is sent there on success or closed
+ * on failure. The desktop app blocks blank tabs and hands allowed links to your browser, so
+ * there the link itself opens only after success.
+ */
+export function openAfterApproval(url: string) {
+  if (inDesktop()) {
+    return { approved: () => void window.open(url, "_blank", "noopener,noreferrer"), failed: () => undefined };
+  }
   const tab = window.open("", "_blank");
   return {
     approved: () => {
-      if (tab) {
-        tab.opener = null; // the store page gets no handle on Mission Control
-        tab.location.href = first;
-      }
-      go("missions", mission.id, { shop: "1" });
+      if (!tab) return;
+      tab.opener = null; // the site gets no handle on Mission Control
+      tab.location.href = url;
     },
     failed: () => tab?.close(),
   };

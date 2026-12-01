@@ -11,8 +11,8 @@ describe("approval opens the result's site", () => {
   it("trip: Booking.com with city, dates and guests filled in", () => {
     const site = siteFor(
       mission("trip_v1", [
-        { id: "research", inputs: { destination: "Jaipur", travellers: 2 } },
-        { id: "budget", outputs: { budget: { nights: 3, rooms: 1 } } },
+        { id: "research", inputs: { destination: "Jaipur" } },
+        { id: "budget", inputs: { travellers: 2 }, outputs: { budget: { nights: 3, rooms: 1 } } },
         { id: "itinerary", outputs: { days: [{ date: "2026-12-10" }] } },
       ]),
     )!;
@@ -54,6 +54,17 @@ describe("approval opens the result's site", () => {
     expect(url.hostname).toBe("www.amazon.in");
     expect(url.searchParams.get("k")).toBe("laptop college 32GB");
     expect(url.searchParams.get("rh")).toBe("p_36:100-10000000");
+  });
+
+  it("desktop app: opens the link itself, and only after approval", () => {
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 AgentOS Electron/33.0.0", configurable: true });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const m = mission("study_schedule_v1", [{ id: "timetable", outputs: { timetable: { sessions: [{ date: "2026-11-28" }] } } }]);
+    const pending = prepareApprovalTab(m);
+    expect(open).not.toHaveBeenCalled(); // no blank tab: the desktop app would block it
+    pending.approved();
+    expect(open).toHaveBeenCalledWith("https://calendar.google.com/calendar/r/day/2026/11/28", "_blank", "noopener,noreferrer");
+    delete (navigator as unknown as Record<string, unknown>).userAgent; // back to jsdom's own
   });
 
   it("sends the tab only after approval, and closes it on failure", () => {

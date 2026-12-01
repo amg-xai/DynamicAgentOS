@@ -134,6 +134,13 @@ test('session refuses permissions, popups, subframes, remote requests, and unsaf
   let permission;
   session.request(null, 'camera', (value) => (permission = value));
   assert.equal(permission, false);
+  session.request(null, 'clipboard-read', (value) => (permission = value));
+  assert.equal(permission, false);
+  // The one exception: writing text to the clipboard (approved text to paste on a site).
+  session.request(null, 'clipboard-sanitized-write', (value) => (permission = value));
+  assert.equal(permission, true);
+  assert.equal(session.check(null, 'clipboard-sanitized-write'), true);
+  assert.equal(session.check(null, 'clipboard-read'), false);
   assert.equal(session.check(), false);
   assert.equal(session.device(), false);
   assert.deepEqual(contents.popup(), { action: 'deny' });

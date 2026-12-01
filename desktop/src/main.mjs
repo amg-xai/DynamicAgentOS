@@ -7,6 +7,21 @@ import { OwnedBackend, prerequisites } from './backend.mjs';
 import { secureWindow, windowOptions } from './security.mjs';
 import { installShell } from './shell.mjs';
 
+// Keep in step with ALLOWED in frontend/control/src/lib/approvalSites.ts.
+const APPROVAL_SITES = [
+  'booking.com',
+  'mail.google.com',
+  'calendar.google.com',
+  'studio.youtube.com',
+  'docs.google.com',
+  'amazon.in',
+  'flipkart.com',
+  'croma.com',
+  'reliancedigital.in',
+  'vijaysales.com',
+  'tatacliq.com',
+];
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -30,15 +45,19 @@ if (!app.requestSingleInstanceLock()) {
       port: Number(values.port),
       demo: values.demo,
     });
-    // Registered hand-off sites (Blinkit, Zepto, ...) open in the user's default browser.
-    let domains = [];
+    // Registered hand-off sites (Blinkit, Zepto, ...) and the sites an approved result opens
+    // on (Gmail, Calendar, Docs, YouTube Studio, Booking.com, the stores product search
+    // reads) open in the user's default browser. Everything else stays blocked.
+    let domains = [...APPROVAL_SITES];
     try {
       const registry = JSON.parse(
         await readFile(path.join(values.root, 'packages', 'sites.json'), 'utf8'),
       );
-      domains = registry.sites
-        .map((s) => String(s.domain ?? '').toLowerCase())
-        .filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d));
+      domains = domains.concat(
+        registry.sites
+          .map((s) => String(s.domain ?? '').toLowerCase())
+          .filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)),
+      );
     } catch {
       /* No registry: links stay blocked, as before. */
     }

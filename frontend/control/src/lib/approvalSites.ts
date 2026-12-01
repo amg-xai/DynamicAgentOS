@@ -5,7 +5,7 @@
 // -> a new Google Doc (long text is copied to your clipboard to paste). Food keeps its
 // store hand-off. AgentOS never books, buys, sends or posts: the site waits for you.
 import type { Mission, Task } from "@/api";
-import { prepareStoreTab, safeStoreUrl } from "@/food/shopping";
+import { openAfterApproval, prepareStoreTab, safeStoreUrl } from "@/food/shopping";
 
 export interface SiteHandoff {
   url: string;
@@ -34,7 +34,7 @@ function trip(mission: Mission): SiteHandoff | null {
   const research = mission.tasks.find((t) => t.id === "research");
   const destination = String((research?.inputs as Out | undefined)?.destination ?? "");
   const days = (outputsOf(mission, byId("itinerary"))?.days ?? []) as { date: string }[];
-  const budget = (outputsOf(mission, byId("budget"))?.budget ?? {}) as { nights?: number; rooms?: number; travellers?: number };
+  const budget = (outputsOf(mission, byId("budget"))?.budget ?? {}) as { nights?: number; rooms?: number };
   if (!destination) return null;
   const q = new URLSearchParams({ ss: destination });
   if (days[0]?.date && budget.nights) {
@@ -43,7 +43,9 @@ function trip(mission: Mission): SiteHandoff | null {
     q.set("checkin", ymd(checkin));
     q.set("checkout", ymd(checkout));
   }
-  const travellers = Number((research?.inputs as Out | undefined)?.travellers ?? budget.travellers ?? 1) || 1;
+  // The traveller count is an input of the budget and itinerary tasks (not research's).
+  const inputOf = (id: string) => (mission.tasks.find((t) => t.id === id)?.inputs as Out | undefined)?.travellers;
+  const travellers = Math.min(30, Math.max(1, Number(inputOf("budget") ?? inputOf("itinerary") ?? 1) || 1));
   q.set("group_adults", String(travellers));
   q.set("no_rooms", String(budget.rooms ?? 1));
   return { url: `https://www.booking.com/searchresults.html?${q}`, label: "Booking.com" };
@@ -117,13 +119,5 @@ export function prepareApprovalTab(mission: Mission) {
   const url = site ? safe(site.url) : null;
   if (!site || !url) return { approved: () => undefined, failed: () => undefined };
   if (site.copy) void navigator.clipboard?.writeText(site.copy).catch(() => undefined);
-  const tab = window.open("", "_blank");
-  return {
-    approved: () => {
-      if (!tab) return;
-      tab.opener = null; // the site gets no handle on Mission Control
-      tab.location.href = url;
-    },
-    failed: () => tab?.close(),
-  };
+  return openAfterApproval(url);
 }

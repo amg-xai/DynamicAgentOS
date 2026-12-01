@@ -143,13 +143,16 @@ class ProductSearchProvider:
             "POST",
             TAVILY_URL,
             json_body={
-                "query": f"{params['query']} price"
-                + ("" if params.get("site_domain") or not _inr(params) else STORE_QUERY),
+                "query": f"{params['query']} price",
                 "max_results": params["max_results"],
                 "search_depth": "basic",
+                # Tavily filters by domain with include_domains (no site: operators): the
+                # store's own domain, or for a general Indian search the known stores.
                 **(
                     {"include_domains": [params["site_domain"]]}
                     if params.get("site_domain")
+                    else {"include_domains": list(STORES)}
+                    if _inr(params)
                     else {}
                 ),
             },

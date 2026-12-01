@@ -1,6 +1,7 @@
 """Shopping Assistant: budget maths, injection defence, ranking, history and providers."""
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -172,6 +173,16 @@ def test_serpapi_and_tavily_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [p["title"] for p in data["products"]] == ["A"]
 
     def tavily(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert "site:" not in body["query"]  # Tavily takes domains, not search operators
+        assert body["include_domains"] == [
+            "amazon.in",
+            "flipkart.com",
+            "croma.com",
+            "reliancedigital.in",
+            "vijaysales.com",
+            "tatacliq.com",
+        ]
         return httpx.Response(
             200,
             json={

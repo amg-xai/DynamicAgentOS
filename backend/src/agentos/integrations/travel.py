@@ -115,9 +115,14 @@ class PlacesProvider:
             return hit[1]
 
         async def ask(endpoint: str) -> Any:
-            return await self.http.request_json(
+            data = await self.http.request_json(
                 "POST", endpoint, form={"data": query}, timeout_seconds=20
             )
+            # An overloaded server answers 200 with a "remark" (e.g. "Query timed out") and no
+            # elements: that is a failure, so the other servers keep going.
+            if not isinstance(data, dict) or data.get("remark"):
+                raise IntegrationFailure("server_error", "OpenStreetMap search did not finish")
+            return data
 
         main, *mirrors = OVERPASS_ENDPOINTS
         running = {asyncio.ensure_future(ask(main))}
@@ -135,7 +140,8 @@ class PlacesProvider:
                 for task in done:
                     if not task.cancelled() and task.exception() is None:
                         data = task.result()
-                        _attractions_cache[query] = (time.monotonic(), data)
+                        if data.get("elements"):  # never remember an empty answer
+                            _attractions_cache[query] = (time.monotonic(), data)
                         return data
                 if not hedged and (not running or not done):
                     # The main instance failed or is slow: ask the mirrors as well.

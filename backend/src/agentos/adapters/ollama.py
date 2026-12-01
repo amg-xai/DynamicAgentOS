@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from agentos.adapters.provider import (
+    GroqExecutor,
     ModelSettings,
     OpenRouterExecutor,
     ProviderAuthenticationFailure,
@@ -237,7 +238,9 @@ def create_model_executor(
     settings: ModelSettings, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> ResponsesExecutor:
     """Explicit selection; availability failure never changes the provider or execution mode."""
-    executor = {"ollama": OllamaExecutor, "openrouter": OpenRouterExecutor}.get(
-        settings.provider, ResponsesExecutor
-    )
+    executor = {
+        "ollama": OllamaExecutor,
+        "openrouter": OpenRouterExecutor,
+        "groq": GroqExecutor,
+    }.get(settings.provider, ResponsesExecutor)
     return executor(settings, transport=transport)

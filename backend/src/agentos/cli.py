@@ -33,17 +33,35 @@ LOCAL_MODEL_DIR = Path(".agentos") / "local-model"
 
 CLOUD_MODEL_DIR = Path(".agentos") / "cloud-model"
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
-OPENROUTER_SPEND = (
-    "OpenRouter prepaid credits: spending cannot exceed the account's credit balance, and this "
-    "policy allows at most 26 model requests before it must be provisioned again."
-)
 
 
-def provision_cloud_model(root: Path, model: str, endpoint: str, days: int) -> tuple[Path, Path]:
-    """A fresh request policy and ledger for a cloud model on OpenRouter (prepaid, so spend is
-    capped by the account balance), at fixed paths that .env names. Same 26-request budget."""
+def cloud_model_target(model: str | None, env: dict[str, str]) -> tuple[str, str]:
+    """The model and endpoint the policy must name: exactly what AgentOS will call, or its
+    exact-match check fails and the cloud model is silently unavailable. --model may only
+    restate the model .env selects."""
+    configured = env.get("AGENTOS_MODEL", "").strip()
+    if env.get("AGENTOS_MODEL_PROVIDER") != "openrouter" or not configured:
+        raise ValueError("Set AGENTOS_MODEL_PROVIDER=openrouter and AGENTOS_MODEL in .env first")
+    if model and model != configured:
+        raise ValueError(f"--model {model} differs from AGENTOS_MODEL={configured} in .env")
+    endpoint = (env.get("AGENTOS_MODEL_URL") or OPENROUTER_URL).rstrip("/")
+    return configured, endpoint
+
+
+def provision_cloud_model(
+    root: Path, model: str, endpoint: str, days: int, spend_control: str
+) -> tuple[Path, Path]:
+    """A fresh request policy and ledger for a cloud model on OpenRouter, at fixed paths that
+    .env names. Same 26-request budget. `spend_control` is your own statement of how spending
+    is capped on the provider (for example a per-key credit limit); it is never assumed."""
+    if not spend_control.strip():
+        raise ValueError("Describe how spending is capped on the provider")
+    reference = (
+        f"{spend_control.strip()[:380]} (confirmed by the user); at most 26 model requests "
+        "before this policy must be provisioned again."
+    )
     return provision_local_model(
-        root, model, endpoint, days, directory=CLOUD_MODEL_DIR, spend=OPENROUTER_SPEND
+        root, model, endpoint, days, directory=CLOUD_MODEL_DIR, spend=reference
     )
 
 
@@ -97,7 +115,16 @@ def main() -> None:
         choices=("serve", "setup-sample", "doctor", "google-auth", "local-model", "cloud-model"),
     )
     parser.add_argument(
-        "--model", default="qwen3:8b", help="local-model: installed Ollama model tag"
+        "--model",
+        default=None,
+        help="local-model: installed Ollama tag (default qwen3:8b); cloud-model: must match "
+        "AGENTOS_MODEL",
+    )
+    parser.add_argument(
+        "--spend-control",
+        default="",
+        help="cloud-model (required): how spending is capped on OpenRouter, in your words, "
+        "e.g. 'per-key credit limit of $5, auto top-up off'",
     )
     parser.add_argument(
         "--days", type=int, default=30, help="local-model: days until the policy expires"
@@ -157,17 +184,27 @@ def main() -> None:
         if not 1 <= args.days <= 365:
             parser.error("--days must be between 1 and 365")
         endpoint = os.environ.get("AGENTOS_MODEL_URL", "http://127.0.0.1:11434")
-        policy, ledger = provision_local_model(root, args.model, endpoint, args.days)
-        print(f"Local model policy for {args.model} at {endpoint}: {policy}")
+        model = args.model or "qwen3:8b"
+        policy, ledger = provision_local_model(root, model, endpoint, args.days)
+        print(f"Local model policy for {model} at {endpoint}: {policy}")
         print(f"Request ledger (26 requests, {args.days} days): {ledger}")
         print("Restart AgentOS to use it. Run this again when the allowance is used up.")
         return
     if args.command == "cloud-model":
         if not 1 <= args.days <= 365:
             parser.error("--days must be between 1 and 365")
-        model = args.model if args.model != "qwen3:8b" else "openai/gpt-4.1-mini"
-        policy, ledger = provision_cloud_model(root, model, OPENROUTER_URL, args.days)
-        print(f"Cloud model policy for {model} on OpenRouter: {policy}")
+        if not args.spend_control.strip():
+            parser.error(
+                "cloud-model needs --spend-control: say how spending is capped on OpenRouter "
+                "(for example a per-key credit limit, auto top-up off). It is recorded as "
+                "your confirmation, never assumed."
+            )
+        try:
+            model, endpoint = cloud_model_target(args.model, dict(os.environ))
+        except ValueError as exc:
+            parser.error(str(exc))
+        policy, ledger = provision_cloud_model(root, model, endpoint, args.days, args.spend_control)
+        print(f"Cloud model policy for {model} at {endpoint}: {policy}")
         print(f"Request ledger (26 requests, {args.days} days): {ledger}")
         print("Restart AgentOS to use it. Run this again when the allowance is used up.")
         return

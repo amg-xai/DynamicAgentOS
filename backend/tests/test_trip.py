@@ -324,3 +324,30 @@ def test_slow_overpass_is_hedged_with_mirrors(monkeypatch: pytest.MonkeyPatch) -
     started = time.monotonic()
     asyncio.run(provider.call("search", {"destination": "Y", "limit": 5}))
     assert time.monotonic() - started < 1  # the same city again: remembered
+
+
+def test_overpass_timeout_remark_is_a_failure_not_an_empty_city(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agentos.integrations import travel
+
+    monkeypatch.setattr(travel, "HEDGE_SECONDS", 0.05)
+    monkeypatch.setattr(travel, "_attractions_cache", {})
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "nominatim.openstreetmap.org":
+            return httpx.Response(200, json=[{"lat": "5", "lon": "6", "display_name": "Z"}])
+        if request.url.host == "overpass.kumi.systems":  # fast, but timed out server-side
+            return httpx.Response(
+                200, json={"remark": "runtime error: Query timed out", "elements": []}
+            )
+        await asyncio.sleep(0.2)
+        fort = {"type": "node", "lat": 5, "lon": 6, "tags": {"name": "Fort", "historic": "fort"}}
+        return httpx.Response(200, json={"elements": [fort]})
+
+    async def no_sleep(_: float) -> None:
+        return None
+
+    http = IntegrationHttpClient(transport=httpx.MockTransport(handler), sleep=no_sleep)
+    places = asyncio.run(PlacesProvider(http).call("search", {"destination": "Z", "limit": 5}))
+    assert [a["name"] for a in places["attractions"]] == ["Fort"]

@@ -36,3 +36,25 @@ def test_site_chat_keeps_its_groq_model_beside_a_local_model(
     monkeypatch.delenv("AGENTOS_GROQ_MODEL")
     monkeypatch.setenv("AGENTOS_MODEL", "openai/gpt-oss-20b")
     assert GroqAgentEngine(api_key="k").model == "openai/gpt-oss-20b"
+
+
+def test_cloud_model_policy_matches_env_and_needs_your_spend_statement(tmp_path: Path) -> None:
+    from agentos.adapters.live_limits import LiveRequestPolicy
+    from agentos.cli import cloud_model_target, provision_cloud_model
+
+    env = {"AGENTOS_MODEL_PROVIDER": "openrouter", "AGENTOS_MODEL": "anthropic/claude-x"}
+    assert cloud_model_target(None, env) == ("anthropic/claude-x", "https://openrouter.ai/api/v1")
+    with pytest.raises(ValueError):  # a policy for another model would never match
+        cloud_model_target("openai/gpt-4.1-mini", env)
+    with pytest.raises(ValueError):  # not set up for OpenRouter yet
+        cloud_model_target(None, {"AGENTOS_MODEL": "qwen3:8b", "AGENTOS_MODEL_PROVIDER": "ollama"})
+    with pytest.raises(ValueError):  # spending control is never assumed
+        provision_cloud_model(
+            tmp_path, "anthropic/claude-x", "https://openrouter.ai/api/v1", 30, " "
+        )
+    policy_path, _ = provision_cloud_model(
+        tmp_path, "anthropic/claude-x", "https://openrouter.ai/api/v1", 30, "key limit $5"
+    )
+    policy = LiveRequestPolicy.model_validate_json(policy_path.read_bytes())
+    policy.check("https://openrouter.ai/api/v1", "anthropic/claude-x")
+    assert policy.spend_control_reference.startswith("key limit $5 (confirmed by the user)")

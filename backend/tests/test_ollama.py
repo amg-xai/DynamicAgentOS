@@ -122,3 +122,15 @@ def test_openrouter_uses_only_its_own_key(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings is not None and settings.base_url == "https://openrouter.ai/api/v1"
     assert settings.api_key is not None and settings.api_key.get_secret_value() == "sk-or-test"
     assert isinstance(create_model_executor(settings), OpenRouterExecutor)
+
+
+def test_every_provider_has_an_executor(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agentos.adapters.ollama import create_model_executor
+    from agentos.adapters.provider import ModelSettings
+
+    monkeypatch.setenv("AGENTOS_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("AGENTOS_MODEL_PROVIDER", "groq")
+    monkeypatch.setenv("AGENTOS_MODEL_KEY", "gsk-test")
+    settings = ModelSettings.from_environment()
+    assert settings is not None and settings.provider == "groq"
+    assert create_model_executor(settings).provider_name == "groq"  # no startup crash

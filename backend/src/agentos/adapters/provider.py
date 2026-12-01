@@ -304,3 +304,9 @@ class OpenRouterExecutor(ResponsesExecutor):
     with only OpenRouter's own key (OPENROUTER_API_KEY) and the same request budget."""
 
     provider_name = "openrouter"
+
+
+class GroqExecutor(ResponsesExecutor):
+    """Groq's OpenAI-compatible Responses API: the same request, budget and validation."""
+
+    provider_name = "groq"

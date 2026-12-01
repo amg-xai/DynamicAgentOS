@@ -48,10 +48,14 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   const media = query();
   const follow = () => state.mode === "system" && applyTheme("system");
+  // The research site shares this setting: a change there (another tab) applies here too.
+  const shared = (e: StorageEvent) => (e.key === KEY || e.key === null) && applyTheme();
   media?.addEventListener("change", follow);
+  window.addEventListener("storage", shared);
   return () => {
     listeners.delete(listener);
     media?.removeEventListener("change", follow);
+    window.removeEventListener("storage", shared);
   };
 }
 

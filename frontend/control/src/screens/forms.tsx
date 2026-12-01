@@ -1,5 +1,5 @@
 // One launch form per role. Each posts the role's workflow body and opens the new mission.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, post } from "@/api";
 import IngredientPicker from "@/components/IngredientPicker";
 import { useDeck } from "@/lib/deck";
@@ -521,11 +521,15 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
   const shopLink = (id: string) =>
     store?.search_url ? store.search_url.replace("{query}", encodeURIComponent(name(id)).replace(/%20/g, "+")) : store?.home_url;
   const chosen = ideas?.suggestions.find((s) => s.dish_id === picked);
-  const openAll = (ids: string[]) => {
-    for (const id of ids) {
-      const url = shopLink(id);
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-    }
+  // Browsers allow one new tab per click, so items open one at a time: each press opens the
+  // next one. A store without a search link has one destination: its home page.
+  const [nextItem, setNextItem] = useState(0);
+  useEffect(() => setNextItem(0), [picked, site]);
+  const openNext = (ids: string[]) => {
+    const id = ids[nextItem % ids.length];
+    const url = shopLink(id);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    setNextItem((n) => n + 1);
   };
 
   const suggestDishes = async () => {
@@ -616,7 +620,16 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
             {chosen && store && chosen.missing.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/5">
                 <span className="text-xs text-slate-400">Get {chosen.name} ingredients on {store.name}:</span>
-                {chosen.missing.map((id) => (
+                {!store.search_url ? (
+                  <a
+                    href={store.home_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl bg-amber px-3 py-1.5 text-xs font-bold text-void hover:bg-white"
+                  >
+                    Open {store.name} ↗
+                  </a>
+                ) : chosen.missing.map((id) => (
                   <a
                     key={id}
                     href={shopLink(id)}
@@ -627,9 +640,11 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
                     {name(id)} ↗
                   </a>
                 ))}
-                {chosen.missing.length > 1 && (
-                  <button type="button" onClick={() => openAll(chosen.missing)} className="rounded-xl px-3 py-1.5 text-xs font-bold text-amber ring-1 ring-amber/50 hover:bg-amber/10">
-                    Open all on {store.name} ↗
+                {store.search_url && chosen.missing.length > 1 && (
+                  <button type="button" onClick={() => openNext(chosen.missing)} className="rounded-xl px-3 py-1.5 text-xs font-bold text-amber ring-1 ring-amber/50 hover:bg-amber/10">
+                    {nextItem < chosen.missing.length
+                      ? `Open next: ${name(chosen.missing[nextItem])} (${nextItem + 1} of ${chosen.missing.length}) ↗`
+                      : `All ${chosen.missing.length} opened · start again ↗`}
                   </button>
                 )}
                 <span className="w-full text-[11px] text-slate-500">Opens {store.name} in your browser. AgentOS never adds to a cart, orders or pays.</span>

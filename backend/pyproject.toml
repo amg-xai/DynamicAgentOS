@@ -58,3 +58,8 @@ files = ["src"]
 # Optional, untyped third-party helpers used only by the legacy chat layer.
 module = ["ddgs", "duckduckgo_search", "playwright.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# fastembed is the optional `assistant` extra (semantic search); CI type-checks without it.
+module = ["fastembed", "fastembed.*"]
+ignore_missing_imports = true

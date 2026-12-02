@@ -64,11 +64,14 @@ Put a rigged `.glb` in `.agentos/avatars/` (the newest one is used; up to 150 MB
 everywhere, served from `/assistant/avatar-model`. The same states drive the model's own
 skeleton (Mixamo-style bone names: `Head`, `Neck`, `Spine2`, `LeftArm`, `RightArm`): the head
 follows the pointer and the hands gesture through every finger joint: a wave to greet, a
-cupped hand to listen, an index finger raised beside the head to think, open palms that beat,
-lift and spread with the speech while answering, a thumbs-up on success and a shrug on an
-error. It speaks like the built-in avatar: while an answer is read aloud
+cupped hand to listen, an index finger raised beside the head to think, a thumbs-up on
+success and a shrug on an error. While answering, it moves through a repertoire every couple
+of seconds (palms up presenting, pointing, a wide open sweep, framing an idea, a hand on the
+chest, a closed-hand emphasis), with beats, lifts and finger spreads riding on the speech. It speaks like the built-in avatar: while an answer is read aloud
 (ElevenLabs or the browser voice) the head nods and its emissive parts (eyes, lights, an arc
-reactor) pulse with the speech's real loudness, since a helmet has no mouth to move.
+reactor) pulse with the speech's real loudness. A mouth is added to the face where the
+model has none to move (a helmet, say): its place is found from the model's geometry (the front
+of the head, below the eyes), and it opens and closes with the loudness of the audio.
 
 - Lighting is a studio environment built in code; nothing but the model is downloaded.
 - The model's glTF credits (`asset.extras`: title, author, license, source) are shown under it,

@@ -28,6 +28,7 @@ from agentos.adapters.developer import DeveloperExecutor, register_local_tools
 from agentos.adapters.embeddings import EmbeddingSettings, OllamaEmbeddings
 from agentos.adapters.exam_prep import ExamPrepExecutor
 from agentos.adapters.food import FoodExecutor
+from agentos.adapters.git_remote import repository_github_url
 from agentos.adapters.home import HomeExecutor
 from agentos.adapters.local_tools import LocalWorkspaceTools
 from agentos.adapters.mail import MailExecutor
@@ -48,6 +49,7 @@ from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
+from agentos.api.assistant import assistant_router
 from agentos.api.autonomy import autonomy_router, client_actor
 from agentos.api.exam_prep import exam_prep_router
 from agentos.api.food import food_router
@@ -59,6 +61,8 @@ from agentos.api.shopping import ShoppingLauncher, shopping_router
 from agentos.api.sites import preferred_site, sites_router
 from agentos.api.stream import mission_stream
 from agentos.api.trip import trip_router
+from agentos.assistant.service import AssistantService
+from agentos.assistant.store import AssistantStore
 from agentos.domain.agents import AgentDefinition, AgentExecutor, StructuredGenerator
 from agentos.domain.artifacts import Artifact
 from agentos.domain.autonomy import IntegrationMode
@@ -130,6 +134,7 @@ from agentos.services.planning import (
 from agentos.services.progress import MissionProgress, ProgressService
 from agentos.services.registry import AgentRegistry
 from agentos.services.revisions import PatchRevisionService
+from agentos.services.routing import route_goal
 from agentos.services.scheduler_planning import scheduler_agents, scheduler_kind
 from agentos.services.shopping_planning import shop_agents, shop_kind
 from agentos.services.standing import StandingMissionService
@@ -364,6 +369,10 @@ def create_app(
                     bindings.register_agent(candidate.id, StudentSourceExecutor(generator))
                 continue
             bindings.register_agent(candidate.id, student)
+
+    # Where an approved Developer result is taken (a filled-in GitHub issue), if the workspace
+    # repository has a GitHub remote. Read once; it changes only with the workspace.
+    repository_url = repository_github_url(workspace.repository) if workspace else None
 
     def workflow_status() -> list[dict[str, object]]:
         result: list[dict[str, object]] = []
@@ -707,8 +716,12 @@ def create_app(
         response.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path.startswith("/app"):
             response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-                "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                # blob: images are textures the 3D avatar's loader unpacks from the model;
+                # blob: media is the assistant's spoken answer, downloaded from this server.
+                "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'self'; form-action 'self'"
             )
             # Pages revalidate so a rebuilt app is picked up; hashed assets may be cached.
             if response.headers.get("content-type", "").startswith("text/html"):
@@ -1017,6 +1030,7 @@ def create_app(
             "workspace_error": workspace_error,
             "workspace_name": workspace.name if workspace else None,
             "workspace_files": list(workspace.files) if workspace else [],
+            "repository_url": repository_url,
             "test_commands": workspace.test_commands if workspace else [],
             "user_role": role.value,
             "memory_retrieval": "lexical",
@@ -1457,6 +1471,34 @@ def create_app(
             executors=bindings,
             repository=repository,
             memory=memory,
+            tools=tools,
+            store=autonomy_store,
+        )
+    )
+    # FAQ assistant: grounded in this checkout's docs; its own store (demo history stays apart).
+    assistant_store = AssistantStore(repository.path.parent / "assistant.sqlite3")
+    assistant = AssistantService(
+        packages_root.resolve().parent,
+        repository.path.parent,
+        assistant_store,
+        embeddings=os.environ.get("AGENTOS_ASSISTANT_EMBEDDINGS", "1") != "0",
+    )
+    app.state.assistant = assistant
+
+    def route_for_assistant(goal: str) -> tuple[str, str] | None:
+        try:
+            decision = route_goal(goal, catalog.roles())
+        except MissionValidationError:
+            return None
+        return decision.role_id, decision.role_name
+
+    app.include_router(
+        assistant_router(
+            role=role,
+            service=assistant,
+            demo=demo_root is not None,
+            route=route_for_assistant,
+            notify=lambda title, body: autonomy_store.notify(title, body, level="action_required"),
         )
     )
     app.include_router(

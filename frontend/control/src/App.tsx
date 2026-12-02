@@ -7,6 +7,7 @@ import ClickSpark from "@/components/rb/ClickSpark";
 import Dock, { type DockItemData } from "@/components/rb/Dock";
 import Galaxy from "@/components/rb/Galaxy";
 import type { Notification } from "@/api";
+import { AssistantProvider } from "@/assistant/store";
 import { DeckProvider, healthTone, useDeck } from "@/lib/deck";
 import { usePerf } from "@/lib/perf";
 import { go, useRoute } from "@/lib/router";
@@ -21,6 +22,8 @@ const Approvals = lazy(() => import("@/screens/Approvals"));
 const Autopilot = lazy(() => import("@/screens/Autopilot"));
 const Integrations = lazy(() => import("@/screens/Integrations"));
 const Memory = lazy(() => import("@/screens/Memory"));
+const Help = lazy(() => import("@/screens/Help"));
+const AssistantPanel = lazy(() => import("@/assistant/Panel"));
 
 const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -38,6 +41,7 @@ const NAV = [
   { id: "autopilot", label: "Autopilot", key: "p", d: "M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1M12 8l3 4-3 4-3-4 3-4Z" },
   { id: "integrations", label: "Integrations", key: "i", d: "M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5" },
   { id: "memory", label: "Memory", key: "y", d: "M4 6c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3ZM4 6v6c0 2 3.6 3 8 3s8-1 8-3V6M4 12v6c0 2 3.6 3 8 3s8-1 8-3v-6" },
+  { id: "help", label: "Help & FAQ", key: "h", d: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" },
 ];
 
 function ThemeToggle() {
@@ -277,6 +281,8 @@ function Shell() {
         return <Integrations />;
       case "memory":
         return <Memory />;
+      case "help":
+        return <Help questionId={route.param} />;
       default:
         return <Command />;
     }
@@ -298,6 +304,9 @@ function Shell() {
         <Dock items={items} accentColor={theme === "light" ? "#0891b2" : "#3df5ff"} badgeColor="#ffb020" magnification={lite ? 50 : 72} baseItemSize={48} theme={theme} />
       </nav>
       <Toasts />
+      <Suspense fallback={null}>
+        <AssistantPanel />
+      </Suspense>
     </div>
   );
 
@@ -313,7 +322,9 @@ function Shell() {
 export default function App() {
   return (
     <DeckProvider>
-      <Shell />
+      <AssistantProvider>
+        <Shell />
+      </AssistantProvider>
     </DeckProvider>
   );
 }

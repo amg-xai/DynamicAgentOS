@@ -32,7 +32,12 @@ LOCAL_MODEL_DIR = Path(".agentos") / "local-model"
 
 
 CLOUD_MODEL_DIR = Path(".agentos") / "cloud-model"
+ASSISTANT_MODEL_DIR = Path(".agentos") / "assistant-model"
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
+GROQ_URL = "https://api.groq.com/openai/v1"
+# Cloud providers a policy can be provisioned for, with the endpoint each defaults to
+# (the same defaults ModelSettings.from_environment uses).
+CLOUD_PROVIDERS = {"openrouter": OPENROUTER_URL, "groq": GROQ_URL}
 
 
 def cloud_model_target(model: str | None, env: dict[str, str]) -> tuple[str, str]:
@@ -40,18 +45,21 @@ def cloud_model_target(model: str | None, env: dict[str, str]) -> tuple[str, str
     exact-match check fails and the cloud model is silently unavailable. --model may only
     restate the model .env selects."""
     configured = env.get("AGENTOS_MODEL", "").strip()
-    if env.get("AGENTOS_MODEL_PROVIDER") != "openrouter" or not configured:
-        raise ValueError("Set AGENTOS_MODEL_PROVIDER=openrouter and AGENTOS_MODEL in .env first")
+    provider = env.get("AGENTOS_MODEL_PROVIDER", "")
+    if provider not in CLOUD_PROVIDERS or not configured:
+        raise ValueError(
+            "Set AGENTOS_MODEL_PROVIDER=openrouter or groq, and AGENTOS_MODEL, in .env first"
+        )
     if model and model != configured:
         raise ValueError(f"--model {model} differs from AGENTOS_MODEL={configured} in .env")
-    endpoint = (env.get("AGENTOS_MODEL_URL") or OPENROUTER_URL).rstrip("/")
+    endpoint = (env.get("AGENTOS_MODEL_URL") or CLOUD_PROVIDERS[provider]).rstrip("/")
     return configured, endpoint
 
 
 def provision_cloud_model(
-    root: Path, model: str, endpoint: str, days: int, spend_control: str
+    root: Path, model: str, endpoint: str, days: int, spend_control: str, *, assistant: bool = False
 ) -> tuple[Path, Path]:
-    """A fresh request policy and ledger for a cloud model on OpenRouter, at fixed paths that
+    """A fresh request policy and ledger for a cloud model (OpenRouter or Groq), at fixed paths that
     .env names. Same 26-request budget. `spend_control` is your own statement of how spending
     is capped on the provider (for example a per-key credit limit); it is never assumed."""
     if not spend_control.strip():
@@ -61,7 +69,13 @@ def provision_cloud_model(
         "before this policy must be provisioned again."
     )
     return provision_local_model(
-        root, model, endpoint, days, directory=CLOUD_MODEL_DIR, spend=reference
+        root,
+        model,
+        endpoint,
+        days,
+        directory=ASSISTANT_MODEL_DIR if assistant else CLOUD_MODEL_DIR,
+        spend=reference,
+        assistant=assistant,
     )
 
 
@@ -73,6 +87,7 @@ def provision_local_model(
     *,
     directory: Path = LOCAL_MODEL_DIR,
     spend: str = "Local Ollama on this computer (loopback, cloud disabled); no paid API is used.",
+    assistant: bool = False,
 ) -> tuple[Path, Path]:
     """A fresh request policy and ledger for the local Ollama model, at fixed paths that .env
     names. The previous pair is kept with a timestamp, never deleted. Run it again when the
@@ -89,15 +104,18 @@ def provision_local_model(
     for path in (policy_path, ledger_path):
         if path.exists():
             path.rename(path.with_name(f"{path.stem}-{stamp}{path.suffix}"))
+    kind = "local" if directory.name == "local-model" else "assistant" if assistant else "cloud"
     policy = LiveRequestPolicy(
-        session_id=f"{'local' if directory.name == 'local-model' else 'cloud'}_{stamp}",
+        session_id=f"{kind}_{stamp}",
         endpoint=endpoint,
         model=model,
         expires_at=now + timedelta(days=days),
         max_requests=26,
-        developer_requests=9,
-        creator_requests=8,
-        student_requests=9,
+        # The FAQ assistant's policy holds only its own budget; the roles keep theirs.
+        developer_requests=0 if assistant else 9,
+        creator_requests=0 if assistant else 8,
+        student_requests=0 if assistant else 9,
+        help_requests=26 if assistant else 0,
         max_output_tokens=4096,
         max_request_bytes=200_000,
         provider_spend_control_confirmed=True,
@@ -112,7 +130,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="AgentOS local Mission Control")
     parser.add_argument(
         "command",
-        choices=("serve", "setup-sample", "doctor", "google-auth", "local-model", "cloud-model"),
+        choices=(
+            "serve",
+            "setup-sample",
+            "doctor",
+            "google-auth",
+            "local-model",
+            "cloud-model",
+            "assistant-model",
+        ),
     )
     parser.add_argument(
         "--model",
@@ -123,7 +149,7 @@ def main() -> None:
     parser.add_argument(
         "--spend-control",
         default="",
-        help="cloud-model (required): how spending is capped on OpenRouter, in your words, "
+        help="cloud-model (required): how spending is capped on the provider, in your words, "
         "e.g. 'per-key credit limit of $5, auto top-up off'",
     )
     parser.add_argument(
@@ -190,12 +216,13 @@ def main() -> None:
         print(f"Request ledger (26 requests, {args.days} days): {ledger}")
         print("Restart AgentOS to use it. Run this again when the allowance is used up.")
         return
-    if args.command == "cloud-model":
+    if args.command in {"cloud-model", "assistant-model"}:
+        assistant = args.command == "assistant-model"
         if not 1 <= args.days <= 365:
             parser.error("--days must be between 1 and 365")
         if not args.spend_control.strip():
             parser.error(
-                "cloud-model needs --spend-control: say how spending is capped on OpenRouter "
+                "cloud-model needs --spend-control: say how spending is capped on the provider "
                 "(for example a per-key credit limit, auto top-up off). It is recorded as "
                 "your confirmation, never assumed."
             )
@@ -203,8 +230,11 @@ def main() -> None:
             model, endpoint = cloud_model_target(args.model, dict(os.environ))
         except ValueError as exc:
             parser.error(str(exc))
-        policy, ledger = provision_cloud_model(root, model, endpoint, args.days, args.spend_control)
-        print(f"Cloud model policy for {model} at {endpoint}: {policy}")
+        policy, ledger = provision_cloud_model(
+            root, model, endpoint, args.days, args.spend_control, assistant=assistant
+        )
+        label = "FAQ assistant model policy" if assistant else "Cloud model policy"
+        print(f"{label} for {model} at {endpoint}: {policy}")
         print(f"Request ledger (26 requests, {args.days} days): {ledger}")
         print("Restart AgentOS to use it. Run this again when the allowance is used up.")
         return

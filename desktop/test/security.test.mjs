@@ -220,3 +220,26 @@ test('registered site links open in the default browser; nothing else does', () 
   assert.deepEqual(contents.popup({ url: 'https://example.com/' }), { action: 'deny' });
   assert.deepEqual(opened, ['https://blinkit.com/s/?q=paneer']);
 });
+
+test('the FAQ assistant routes are allowed, and only those', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  for (const [method, path] of [
+    ['GET', '/assistant/status'],
+    ['GET', '/assistant/avatar-model'],
+    ['POST', '/assistant/ask'],
+    ['POST', '/assistant/feedback'],
+    ['POST', '/assistant/speak'],
+    ['POST', '/assistant/index/rebuild'],
+    ['GET', `/assistant/conversations/${id}`],
+    ['PUT', `/assistant/faqs/${id}`],
+    ['DELETE', `/assistant/documents/${id}`],
+    ['POST', `/assistant/unanswered/${id}/resolve`],
+  ])
+    assert.ok(requestAllowed(`${origin}${path}`, origin, method), `${method} ${path}`);
+  for (const [method, path] of [
+    ['DELETE', '/assistant/status'],
+    ['POST', '/assistant/anything'],
+    ['GET', '/assistant/faqs/../../etc'],
+  ])
+    assert.equal(requestAllowed(`${origin}${path}`, origin, method), false, `${method} ${path}`);
+});

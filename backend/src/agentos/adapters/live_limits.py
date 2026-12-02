@@ -26,6 +26,8 @@ class LiveRequestPolicy(Definition):
     provider_spend_control_confirmed: Literal[True]
     spend_control_reference: Annotated[str, Field(min_length=1, max_length=500)]
     memory_requests: int = Field(default=0, strict=True, ge=0, le=26)
+    # The FAQ assistant's own budget (a separate policy file; never shared with the roles).
+    help_requests: int = Field(default=0, strict=True, ge=0, le=26)
 
     @field_validator("provider_spend_control_confirmed", mode="before")
     @classmethod
@@ -44,6 +46,8 @@ class LiveRequestPolicy(Definition):
     def fingerprint(self) -> str:
         # Zero means legacy policy: preserve exact existing file fingerprints.
         excluded = {"memory_requests"} if self.memory_requests == 0 else set()
+        if self.help_requests == 0:
+            excluded.add("help_requests")
         return hashlib.sha256(self.model_dump_json(exclude=excluded).encode()).hexdigest()
 
     def check(self, endpoint: str, model: str) -> None:
@@ -79,15 +83,19 @@ class LiveRequestLedger:
         allowed: tuple[str, ...] = ("developer", "creator", "student")
         if self.policy.memory_requests:
             allowed += ("memory",)
+        if self.policy.help_requests:
+            allowed += ("help",)
         placeholders = ",".join("?" for _ in allowed)
         if conn.execute(
             f"SELECT COUNT(*) FROM reservations WHERE role NOT IN ({placeholders})", allowed
         ).fetchone()[0]:
             raise ValueError("Acceptance ledger contains invalid reservations")
 
-    def validate(self, *, memory: bool = False) -> None:
+    def validate(self, *, memory: bool = False, help: bool = False) -> None:
         allowances = (
-            (("memory", self.policy.memory_requests),)
+            (("help", self.policy.help_requests),)
+            if help
+            else (("memory", self.policy.memory_requests),)
             if memory
             else (
                 ("developer", self.policy.developer_requests),
@@ -111,12 +119,20 @@ class LiveRequestLedger:
             ):
                 raise ValueError("Acceptance role allowances are exhausted")
 
+    def used(self, role: str) -> int:
+        """Requests already reserved by one role (read-only)."""
+        with closing(self._connect("ro")) as conn:
+            self._validate(conn)
+            row = conn.execute("SELECT COUNT(*) FROM reservations WHERE role = ?", (role,))
+            return int(row.fetchone()[0])
+
     def reserve(self, role: str) -> None:
         limit = {
             "developer": self.policy.developer_requests,
             "creator": self.policy.creator_requests,
             "student": self.policy.student_requests,
             "memory": self.policy.memory_requests,
+            "help": self.policy.help_requests,
         }.get(role, 0)
         with closing(self._connect("rw")) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")

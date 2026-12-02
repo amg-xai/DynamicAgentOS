@@ -72,6 +72,8 @@ const ROUTES = {
     `sites/${KEY}/assisted`,
     'standing-missions',
     'workflows/food/ingredients',
+    'assistant/(?:status|suggestions|avatar-model|faqs|documents|conversations|unanswered|analytics)',
+    `assistant/conversations/${ID}`,
   ),
   POST: route(
     'memory',
@@ -81,6 +83,7 @@ const ROUTES = {
     'workflows/food/suggest',
     'workflows/shopping/watch',
     `workflows/exam-prep/${ID}/apply`,
+    `workflows/scheduler/${ID}/calendar`,
     `workflows/(?:home|mail)/${ID}/stage`,
     `missions/${ID}/(?:run|cancel|recover|tasks/${AGENT}/actions)`,
     `approvals/${HEX}/decision`,
@@ -88,15 +91,18 @@ const ROUTES = {
     `notifications/${KEY}/read`,
     'standing-missions',
     'standing-missions/kill-all',
+    'assistant/(?:ask|speak|feedback|handoff|faqs|documents|index/rebuild)',
+    `assistant/unanswered/${ID}/resolve`,
     `standing-missions/${KEY}/(?:kill|trigger)`,
   ),
   PATCH: route(`standing-missions/${KEY}`),
-  PUT: route(`sites/preferred/${KEY}`),
+  PUT: route(`sites/preferred/${KEY}`, `assistant/faqs/${ID}`),
   DELETE: route(
     `standing-missions/${KEY}`,
     `preferences/${AGENT}/${KEY}`,
     `reminders/${KEY}`,
     `sites/preferred/${KEY}`,
+    `assistant/(?:faqs|documents)/${ID}`,
   ),
 };
 const ASSET = /^\/app\/(?:control\/)?assets\/[A-Za-z0-9._-]+$/;

@@ -26,7 +26,7 @@ The hero is an original concept illustration, not an application screenshot.
 
 [Workflows](#feature-showcases) · [Stack](#technology-stack) · [Quick start](#getting-started) · [Structure](#project-structure)
 
-[Validation](#testing-and-validation) · [Roadmap](#roadmap) · [Security](#security-and-limitations) · [Contributing](#contributing-and-acknowledgements)
+[Validation](#testing-and-validation) · [Roadmap](#roadmap) · [Security](#security-and-limitations) · [Contributing](#contributing-and-acknowledgements) · [FAQ](docs/faq.md)
 
 <img src="docs/images/divider.svg" alt="" width="100%">
 
@@ -283,6 +283,11 @@ tested by that preparation. Normal mode never downloads or substitutes fixtures.
 Read [local inference preparation](docs/local-inference.md) before considering
 setup. Downloads and real inference need separate explicit approval. Do not enable
 a cloud free tier or use a billing account as a shortcut.
+
+Stuck? The [FAQ](docs/faq.md) answers the common questions (approvals, demo vs live, calendar,
+grocery carts, model allowances); it is also in Mission Control under **Help & FAQ**.
+Or ask the [FAQ assistant](docs/assistant.md): **Ask AgentOS** in Mission Control answers from these
+docs with sources, by text or voice.
 
 See the [full setup guide](docs/getting-started.md), [provider reference](docs/providers.md)
 and [desktop guide](docs/desktop.md) for diagnostics, alternate projects and the

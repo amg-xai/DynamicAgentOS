@@ -36,7 +36,7 @@
   }
 
   const chapters = [...document.querySelectorAll('.chapter-rail a')];
-  const sections = ['top', 'question', 'lab', 'method', 'live'].map(id => document.getElementById(id));
+  const sections = ['top', 'question', 'lab', 'method', 'live', 'faq'].map(id => document.getElementById(id));
   const heroVisual = document.querySelector('.hero-visual');
   let scrollFrame = 0;
   function updateScroll() {

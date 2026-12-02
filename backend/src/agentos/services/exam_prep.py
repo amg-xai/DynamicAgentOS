@@ -43,9 +43,17 @@ def _local(day: date, at: Any) -> datetime:
 
 def calendar(subjects: tuple[Subject, ...], timetable: Timetable) -> CalendarOutput:
     names = {s.id: s.name for s in subjects}
+
+    def title(s: Any) -> str:
+        # The topic goes in the title so the calendar grid shows what each session covers.
+        verb = "Revise" if s.kind == "revision" else "Study"
+        topic = s.topic.strip()
+        named = topic and topic.casefold() not in {"study", "revision", "revise"}
+        return f"{verb}: {names[s.subject_id]}" + (f" — {topic}" if named else "")[:300]
+
     events = [
         PlannedEvent(
-            summary=f"{'Revise' if s.kind == 'revision' else 'Study'}: {names[s.subject_id]}",
+            summary=title(s)[:300],
             description=f"AgentOS study plan. Topic: {s.topic}"[:1000],
             start=_local(s.date, s.start),
             end=_local(s.date, s.end),

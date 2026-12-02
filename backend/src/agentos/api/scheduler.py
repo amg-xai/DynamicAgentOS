@@ -11,8 +11,10 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from agentos.adapters.autonomy_store import SQLiteAutonomyStore
 from agentos.adapters.workspace import WorkspaceStore
-from agentos.domain.autonomy import StandingMission
+from agentos.domain.agents import ExecutionContext
+from agentos.domain.autonomy import ActionApproval, StandingMission
 from agentos.domain.governance import UserRole, require_operator
 from agentos.domain.missions import Mission, MissionStatus, StateConflict
 from agentos.domain.scheduler import (
@@ -20,13 +22,16 @@ from agentos.domain.scheduler import (
     ProgressRecord,
     ReplanRequest,
     SchedulerRequest,
+    TimetableOutput,
 )
+from agentos.services import exam_prep
 from agentos.services.execution import ExecutorRegistry
 from agentos.services.missions import MissionService
 from agentos.services.orchestration import Orchestrator
 from agentos.services.registry import AgentRegistry
 from agentos.services.runtime import RuntimeRepository
 from agentos.services.scheduler_planning import compile_schedule, request_from_mission
+from agentos.services.tools import ToolRegistry
 
 PROGRESS_KEY = "study_progress"
 
@@ -113,6 +118,8 @@ def scheduler_router(
     repository: RuntimeRepository,
     memory: WorkspaceStore,
     today: Callable[[], date] = date.today,
+    tools: ToolRegistry | None = None,
+    store: SQLiteAutonomyStore | None = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -125,6 +132,56 @@ def scheduler_router(
     def replan(request: ReplanRequest) -> Mission:
         require_operator(role)
         return missions.create(compile_schedule(request, registry, executors))
+
+    @router.post("/workflows/scheduler/{mission_id}/calendar", status_code=201)
+    def to_calendar(mission_id: str) -> ActionApproval:
+        """Stage an approved timetable's sessions for your calendar (still needs approval).
+
+        The Student agents have no tools, so the write is staged for the one agent allowed to
+        add calendar events; nothing reaches the calendar until you approve that action.
+        """
+        require_operator(role)
+        if tools is None or store is None:
+            raise StateConflict("External actions are not configured")
+        mission = repository.get(mission_id)
+        if (
+            mission.planning is None
+            or mission.planning.contract != SCHEDULER_CONTRACT
+            or mission.status != MissionStatus.COMPLETED
+        ):
+            raise StateConflict("Approve the timetable before adding it to your calendar")
+        task = next(t for t in mission.tasks if t.id == "timetable")
+        timetable = TimetableOutput.model_validate(task.outputs or {}).timetable
+        planned = exam_prep.calendar(request_from_mission(mission).subjects, timetable)
+        if not planned.events:
+            raise StateConflict("This timetable has no study sessions to add")
+        writer = next((a for a in registry.agents() if "calendar_create_events" in a.tools), None)
+        if writer is None:
+            raise StateConflict("No agent may add calendar events (install the Assistant role)")
+        inputs = {
+            "events": [
+                {
+                    "summary": e.summary,
+                    "description": e.description,
+                    "start": e.start.isoformat(),
+                    "end": e.end.isoformat(),
+                }
+                for e in planned.events
+            ]
+        }
+        existing = store.actions(None, mission_id, 500)
+        if any(a.tool_id == "calendar_create_events" and a.inputs == inputs for a in existing):
+            raise StateConflict("These sessions are already staged or on your calendar")
+        more = f" (first {len(planned.events)})" if planned.truncated else ""
+        return tools.stage(
+            "calendar_create_events",
+            writer,
+            role,
+            inputs,
+            ExecutionContext(workspace_id="local", mission_id=mission_id, task_id=task.id),
+            f"Add {len(planned.events)} study sessions{more} to your calendar",
+            post_review=True,
+        )
 
     @router.post("/workflows/scheduler/replan-latest", status_code=201)
     def replan_latest() -> Mission:

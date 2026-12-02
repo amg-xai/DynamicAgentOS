@@ -20,10 +20,15 @@ from agentos.domain.scheduler import (
 
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)]|#{1,6}|[ivxlc]+[.)])\s+(.*\S)\s*$", re.IGNORECASE)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_LIST_SPLIT = re.compile(r"[,;\n]+")
+_SENTENCE = re.compile(r"[.!?:]\s|[.!?]$")
 
 
 def extract_topics(material: str, limit: int = 40) -> tuple[str, ...]:
-    """Bulleted, numbered or heading lines become topics; prose lines are ignored."""
+    """Bulleted, numbered or heading lines become topics; prose lines are ignored.
+
+    Without any bullets, a plain comma, semicolon or line list of short labels is used.
+    """
     topics: list[str] = []
     seen: set[str] = set()
     for line in material.splitlines():
@@ -37,6 +42,23 @@ def extract_topics(material: str, limit: int = 40) -> tuple[str, ...]:
             topics.append(topic)
         if len(topics) >= limit:
             break
+    if not topics:
+        # No bullets: a plain list ("LSTM, GRU, GANs" or one per line) still names topics.
+        # Short label-like pieces only; sentences stay ignored. Topics are labels, never run.
+        for piece in _LIST_SPLIT.split(material):
+            topic = _CONTROL.sub(" ", piece).strip(" .-*\t")[:160]
+            key = topic.casefold()
+            if (
+                topic
+                and len(topic) <= 60
+                and len(topic.split()) <= 6
+                and not _SENTENCE.search(topic)
+                and key not in seen
+            ):
+                seen.add(key)
+                topics.append(topic)
+            if len(topics) >= limit:
+                break
     return tuple(topics)
 
 

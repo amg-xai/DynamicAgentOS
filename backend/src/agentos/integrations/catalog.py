@@ -569,6 +569,8 @@ CALENDAR_CREATE_EVENTS = ToolDefinition(
         "properties": {
             "created": {"type": "integer", "minimum": 0},
             "event_ids": {"type": "array", "maxItems": 60},
+            # The Google account whose primary calendar now has the events (live only).
+            "calendar": {"type": "string", "maxLength": 254},
             "provenance": PROVENANCE_SCHEMA,
         },
         "required": ["created", "event_ids", "provenance"],

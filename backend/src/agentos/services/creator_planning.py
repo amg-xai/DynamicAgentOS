@@ -14,7 +14,6 @@ from agentos.domain.creator_planning import (
     output_schema,
 )
 from agentos.domain.missions import (
-    InputBinding,
     Mission,
     MissionCreate,
     PlanningEvidence,
@@ -23,6 +22,7 @@ from agentos.domain.missions import (
 )
 from agentos.domain.workspace import CreatorMissionCreate
 from agentos.services.execution import ExecutorRegistry
+from agentos.services.plan_bindings import compile_bindings
 from agentos.services.registry import AgentRegistry
 
 
@@ -83,30 +83,25 @@ def compile_creator_plan(
     )
     tasks = []
     for task in plan.tasks:
-        bindings = {
-            b.input_key: InputBinding(task_id=b.task_id, output_key=b.output_key)
-            for b in task.bindings
+        inputs = {
+            "goal": request.goal,
+            "objective": task.objective,
+            "constraints": list(plan.constraints),
+            **context,
+            **(
+                {"include_thumbnail": True}
+                if registry.agent(task.agent_id).capability == "creator_thumbnail"
+                else {}
+            ),
         }
-        if len(bindings) != len(task.bindings):
-            raise StateConflict("Creator plan bindings must be unique")
         tasks.append(
             TaskSpec(
                 id=task.id,
                 title=task.title,
                 agent_id=task.agent_id,
                 dependencies=task.dependencies,
-                input_bindings=bindings,
-                inputs={
-                    "goal": request.goal,
-                    "objective": task.objective,
-                    "constraints": list(plan.constraints),
-                    **context,
-                    **(
-                        {"include_thumbnail": True}
-                        if registry.agent(task.agent_id).capability == "creator_thumbnail"
-                        else {}
-                    ),
-                },
+                input_bindings=compile_bindings(task.id, task.bindings, inputs, "Creator"),
+                inputs=inputs,
                 review_required=task.review_required,
             )
         )

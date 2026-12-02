@@ -59,6 +59,19 @@ def test_material_is_untrusted_data_only() -> None:
     assert len(extract_topics("\n".join(f"- topic {i}" for i in range(100)))) == 40
 
 
+def test_a_plain_list_without_bullets_still_names_topics() -> None:
+    assert extract_topics("LSTM, GRU, GENERATIVE MODELS, GAN CNN, RNN") == (
+        "LSTM",
+        "GRU",
+        "GENERATIVE MODELS",
+        "GAN CNN",
+        "RNN",
+    )
+    assert extract_topics("Backpropagation\nCNN; cnn") == ("Backpropagation", "CNN")
+    # Sentences are still not topics.
+    assert extract_topics("Read chapter 4 first. Then do the exercises.") == ()
+
+
 def test_priority_prefers_near_hard_heavy_subjects() -> None:
     items = subjects()
     settings = SchedulerSettings(start_date=START)

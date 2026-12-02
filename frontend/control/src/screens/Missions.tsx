@@ -132,6 +132,7 @@ function FollowUps({ mission }: { mission: Mission }) {
   const [emails, setEmails] = useState<string[]>([]);
   // Actions already staged from this mission (denied/failed ones may be staged again).
   const existing = useApi(() => get<ActionApproval[]>(`/actions?mission_id=${mission.id}`), [mission.id]);
+  const artifacts = useApi(() => api.artifacts(mission.id), [mission.id]);
   // Assisted browsing (driving your browser to fill the cart) is gated per site; show why not.
   const cartSite = mission.tasks.find((t) => t.id === "cart")?.outputs?.site as string | undefined;
   const assisted = useApi(
@@ -235,20 +236,47 @@ function FollowUps({ mission }: { mission: Mission }) {
         </div>
       </div>
     );
-  } else if (mission.planning?.contract === "exam_prep_v1") {
-    const drafts = (outputs("followups").emails ?? []) as { to: string; subject: string }[];
+  } else if (mission.planning?.contract === "exam_prep_v1" || mission.planning?.contract === "study_schedule_v1") {
+    // Study plans: the sessions go on your Google Calendar (one approval), exam reminders are
+    // scheduled in AgentOS, and partner emails are optional. Approving the plan already staged
+    // the calendar step; it can be staged again here if that was denied or failed.
+    const exam = mission.planning.contract === "exam_prep_v1";
+    const drafts = exam ? ((outputs("followups").emails ?? []) as { to: string; subject: string }[]) : [];
+    const calendarPath = exam ? `/workflows/exam-prep/${mission.id}/apply` : `/workflows/scheduler/${mission.id}/calendar`;
+    const calendarBody = exam ? { reminders: false, calendar: true, emails: [] } : {};
+    const ics = (artifacts.data ?? []).find((a) => a.name === "timetable.ics");
     content = (
       <div className="space-y-3 text-sm">
-        <p className="text-slate-400">Schedules the reminders now and stages the calendar batch and the emails you tick for approval.</p>
-        {drafts.map((d) => (
-          <label key={d.to} className="flex items-center gap-2 text-slate-200">
-            <input type="checkbox" className="accent-cyan" checked={emails.includes(d.to)} onChange={(e) => setEmails(e.target.checked ? [...emails, d.to] : emails.filter((x) => x !== d.to))} />
-            Email {d.to}: <span className="text-slate-400">{d.subject}</span>
-          </label>
-        ))}
-        <Button variant="primary" disabled={busy} onClick={() => void stage(`/workflows/exam-prep/${mission.id}/apply`, { reminders: true, calendar: true, emails }, "Calendar and emails")}>
-          Apply plan
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <StageButton
+            label="Add sessions to Google Calendar"
+            staged={has("calendar_create_events", () => true)}
+            disabled={busy}
+            onClick={() => void stage(calendarPath, calendarBody, "Calendar sessions")}
+          />
+          {ics && (
+            <a href={`/artifacts/${ics.id}/content`} download="timetable.ics" className="text-xs text-cyan hover:underline">
+              Download timetable.ics
+            </a>
+          )}
+        </div>
+        <p className="text-xs text-slate-500">
+          Approve the calendar step in Approvals and the sessions are written to your Google Calendar (live mode). In offline demo mode nothing reaches your
+          calendar: import timetable.ics in Google Calendar (Settings, Import) instead.
+        </p>
+        {drafts.length > 0 && (
+          <div className="space-y-2 border-t border-white/5 pt-3">
+            {drafts.map((d) => (
+              <label key={d.to} className="flex items-center gap-2 text-slate-200">
+                <input type="checkbox" className="accent-cyan" checked={emails.includes(d.to)} onChange={(e) => setEmails(e.target.checked ? [...emails, d.to] : emails.filter((x) => x !== d.to))} />
+                Email {d.to}: <span className="text-slate-400">{d.subject}</span>
+              </label>
+            ))}
+            <Button disabled={busy || !emails.length} onClick={() => void stage(`/workflows/exam-prep/${mission.id}/apply`, { reminders: false, calendar: false, emails }, "Emails")}>
+              Stage emails
+            </Button>
+          </div>
+        )}
       </div>
     );
   }

@@ -7,7 +7,6 @@ from jsonschema.exceptions import ValidationError as SchemaValidationError
 
 from agentos.domain.agents import AgentDefinition, Permission
 from agentos.domain.missions import (
-    InputBinding,
     Mission,
     MissionCreate,
     PlanningEvidence,
@@ -18,6 +17,7 @@ from agentos.domain.student import Quiz, StudySettings
 from agentos.domain.student_planning import StudentKind, StudentPlan, input_schema, output_schema
 from agentos.domain.workspace import StudentMissionCreate
 from agentos.services.execution import ExecutorRegistry
+from agentos.services.plan_bindings import compile_bindings
 from agentos.services.registry import AgentRegistry
 
 
@@ -71,30 +71,25 @@ def compile_student_plan(
     settings = request.study_settings.model_dump(mode="json") if request.study_settings else None
     tasks = []
     for task in plan.tasks:
-        bindings = {
-            b.input_key: InputBinding(task_id=b.task_id, output_key=b.output_key)
-            for b in task.bindings
+        inputs = {
+            "goal": request.goal,
+            "objective": task.objective,
+            "constraints": list(plan.constraints),
+            "study_settings": settings,
+            **(
+                {"sources": [s.model_dump(mode="json") for s in request.sources]}
+                if request.sources
+                else {}
+            ),
         }
-        if len(bindings) != len(task.bindings):
-            raise StateConflict("Student plan bindings must be unique")
         tasks.append(
             TaskSpec(
                 id=task.id,
                 title=task.title,
                 agent_id=task.agent_id,
                 dependencies=task.dependencies,
-                input_bindings=bindings,
-                inputs={
-                    "goal": request.goal,
-                    "objective": task.objective,
-                    "constraints": list(plan.constraints),
-                    "study_settings": settings,
-                    **(
-                        {"sources": [s.model_dump(mode="json") for s in request.sources]}
-                        if request.sources
-                        else {}
-                    ),
-                },
+                input_bindings=compile_bindings(task.id, task.bindings, inputs, "Student"),
+                inputs=inputs,
                 review_required=task.review_required,
             )
         )

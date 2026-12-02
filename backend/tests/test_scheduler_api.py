@@ -199,3 +199,26 @@ def test_legacy_plan_digest_unchanged_by_contract_field() -> None:
         json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     assert mission_plan_digest(mission) == expected
+
+
+def test_approved_timetable_can_be_staged_for_the_calendar(demo_root: Path) -> None:
+    api = client(demo_root)
+    mission = run_and_review(api, api.post("/workflows/scheduler", json=REQUEST).json())
+    url = f"/workflows/scheduler/{mission['id']}/calendar"
+    assert api.post(url, json={}).status_code == 409  # not approved yet: nothing staged
+    assert api.get(f"/actions?mission_id={mission['id']}").json() == []
+    approve(api, mission)
+    staged = api.post(url, json={}).json()
+    assert staged["tool_id"] == "calendar_create_events" and staged["status"] == "PENDING"
+    assert staged["agent_id"] == "xr_calendar"  # the one agent allowed to add events
+    events = staged["inputs"]["events"]
+    assert events and all(e["summary"].startswith(("Study: ", "Revise: ")) for e in events)
+    assert staged["summary"] == f"Add {len(events)} study sessions to your calendar"
+    assert api.post(url, json={}).status_code == 409  # already staged
+    decided = api.post(
+        f"/actions/{staged['id']}/decision",
+        json={"decision": "approve", "payload_digest": staged["payload_digest"], "confirm": True},
+    ).json()
+    assert decided["status"] == "EXECUTED"
+    assert decided["provider_mode"] == "offline"  # demo: simulated, nothing on a real calendar
+    assert decided["result"]["created"] == 0

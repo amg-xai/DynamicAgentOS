@@ -178,6 +178,7 @@ class GoogleCalendarProvider:
         if operation == "create_events":
             headers = await self.auth.headers()
             ids = []
+            account = ""
             for item in params["events"]:
                 created = await self.http.request_json(
                     "POST",
@@ -191,7 +192,14 @@ class GoogleCalendarProvider:
                     headers=headers,
                 )
                 ids.append(str(created.get("id", "")))
-            return {"created": len(ids), "event_ids": ids}
+                # Whose calendar this is (the connected Google account), so the app can say so
+                # and open Calendar as that account rather than whichever one the browser shows.
+                owner = created.get("organizer") or created.get("creator") or {}
+                account = account or str(owner.get("email", ""))[:254]
+            result: dict[str, Any] = {"created": len(ids), "event_ids": ids}
+            if account:
+                result["calendar"] = account
+            return result
         if operation != "create_event":
             raise IntegrationFailure("unsupported_operation")
         event = await self.http.request_json(

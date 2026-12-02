@@ -1,7 +1,7 @@
 // The approvals inbox. Approve is always press-and-hold, the exact digest is visible and sent
 // back, and nothing is ever approved automatically.
 import { useState, type ReactNode } from "react";
-import { prepareApprovalTab, siteFor } from "@/lib/approvalSites";
+import { isStudyPlan, prepareActionTab, prepareApprovalTab, siteFor } from "@/lib/approvalSites";
 import { AnimatePresence, motion } from "motion/react";
 import { api, ApiError, type ActionApproval, type Approval, type Mission } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
@@ -158,11 +158,20 @@ function ActionCard({ action, onDone }: { action: ActionApproval; onDone: () => 
           <Decision
             label={action.provider_mode === "live" ? "execute for real" : "approve"}
             onApprove={async () => {
-              const done = await api.decideAction(action, "approve");
+              // A calendar batch that runs for real opens Google Calendar on its first day.
+              const calendar = prepareActionTab(action);
+              let done: ActionApproval;
+              try {
+                done = await api.decideAction(action, "approve");
+              } catch (e) {
+                calendar.failed();
+                throw e;
+              }
               onDone();
+              const said = calendar.done(done);
               const source = (done.result?.provenance as { source?: string } | undefined)?.source;
               if (done.status === "FAILED") throw new Error(done.error ?? "The tool reported a failure");
-              return `${action.tool_id} executed${source === "fixture" ? " (offline: simulated, nothing real was sent)" : source === "live" ? " for real" : ""}`;
+              return said ?? `${action.tool_id} executed${source === "fixture" ? " (offline: simulated, nothing real was sent)" : source === "live" ? " for real" : ""}`;
             }}
             onDeny={async () => {
               await api.decideAction(action, "deny");
@@ -240,6 +249,13 @@ export default function Approvals() {
 
 /** Where approving this result takes you (filled in, never submitted for you). */
 function OpensOn({ mission }: { mission: Mission }) {
+  if (isStudyPlan(mission))
+    return (
+      <p className="text-xs text-slate-400">
+        Approving stages <span className="font-semibold text-cyan">Add the study sessions to your Google Calendar</span> for one more approval; once that runs,
+        Calendar opens on your first study day with the sessions on it.
+      </p>
+    );
   const site = mission.planning?.contract === "food_v1" ? { label: "your chosen store", copy: undefined } : siteFor(mission);
   if (!site) return null;
   return (

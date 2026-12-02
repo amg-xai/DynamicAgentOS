@@ -46,8 +46,30 @@ def test_cloud_model_policy_matches_env_and_needs_your_spend_statement(tmp_path:
     assert cloud_model_target(None, env) == ("anthropic/claude-x", "https://openrouter.ai/api/v1")
     with pytest.raises(ValueError):  # a policy for another model would never match
         cloud_model_target("openai/gpt-4.1-mini", env)
-    with pytest.raises(ValueError):  # not set up for OpenRouter yet
+    with pytest.raises(ValueError):  # not set up for a cloud provider yet
         cloud_model_target(None, {"AGENTOS_MODEL": "qwen3:8b", "AGENTOS_MODEL_PROVIDER": "ollama"})
+    # Groq: its own default endpoint, the one ModelSettings will call.
+    groq = {"AGENTOS_MODEL_PROVIDER": "groq", "AGENTOS_MODEL": "openai/gpt-oss-120b"}
+    assert cloud_model_target(None, groq) == (
+        "openai/gpt-oss-120b",
+        "https://api.groq.com/openai/v1",
+    )
+    os_env = {
+        **groq,
+        "AGENTOS_MODEL_KEY": "gsk_test",
+        "AGENTOS_LIVE_REQUEST_POLICY": "p.json",
+        "AGENTOS_LIVE_REQUEST_LEDGER": "l.sqlite",
+    }
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("AGENTOS_MODEL_URL", "OPENROUTER_API_KEY", "GROQ_API_KEY"):
+            patch.delenv(name, raising=False)
+        for name, value in os_env.items():
+            patch.setenv(name, value)
+        from agentos.adapters.provider import ModelSettings
+
+        settings = ModelSettings.from_environment()
+    assert settings is not None and settings.provider == "groq"
+    assert (settings.model, settings.base_url) == cloud_model_target(None, groq)
     with pytest.raises(ValueError):  # spending control is never assumed
         provision_cloud_model(
             tmp_path, "anthropic/claude-x", "https://openrouter.ai/api/v1", 30, " "

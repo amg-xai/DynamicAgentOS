@@ -3,7 +3,7 @@
 // ever approved automatically. Reject leaves nothing staged to run. Esc closes without
 // deciding. After a decision, the events it produced (from the log) slide in as an audit trail.
 import { useEffect, useRef, useState } from "react";
-import { prepareApprovalTab } from "@/lib/approvalSites";
+import { prepareActionTab, prepareApprovalTab } from "@/lib/approvalSites";
 import { AnimatePresence, motion } from "motion/react";
 import { api, ApiError, type ActionApproval, type Approval, type Mission, type MissionEvent } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
@@ -31,6 +31,7 @@ export default function ApprovalCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<"approved" | "rejected" | null>(null);
+  const [note, setNote] = useState<string | null>(null); // e.g. "offline demo: nothing added"
   const [trail, setTrail] = useState<MissionEvent[]>([]);
   const artifacts = useApi(() => (item.kind === "result" ? api.artifacts(item.mission.id) : Promise.resolve([])), [item.mission.id]);
 
@@ -64,7 +65,16 @@ export default function ApprovalCard({
           throw e;
         }
       } else {
-        await api.decideAction(item.action, decision);
+        // A calendar batch that runs for real opens Google Calendar on its first day.
+        const calendar = decision === "approve" ? prepareActionTab(item.action) : null;
+        try {
+          const done = await api.decideAction(item.action, decision);
+          const said = calendar?.done(done);
+          if (said) setNote(said);
+        } catch (e) {
+          calendar?.failed();
+          throw e;
+        }
       }
       setOutcome(decision === "approve" ? "approved" : "rejected");
       setTrail(await onDecided(item.mission));
@@ -152,6 +162,7 @@ export default function ApprovalCard({
         {outcome === "approved" ? (
           <>
             <span className="text-sm font-semibold text-emerald-300">Approved.</span>
+            {note && <span className="text-xs text-slate-300">{note}</span>}
             <Button onClick={onClose}>Close</Button>
           </>
         ) : outcome === "rejected" ? (

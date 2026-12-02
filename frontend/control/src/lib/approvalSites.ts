@@ -1,11 +1,13 @@
 // After you approve a mission, its result opens on the site where you act on it, with the
 // details filled in from the reviewed outputs: trip -> Booking.com search (city, dates,
 // guests); shopping -> the top pick's seller page; mail -> a Gmail reply draft; study plans ->
-// Google Calendar on the first session's day; Creator script -> YouTube Studio; Student notes
-// -> a new Google Doc (long text is copied to your clipboard to paste). Food keeps its
+// your calendar (staged for approval, then Calendar opens on the first study day); Creator script -> YouTube Studio; Student notes
+// -> a new Google Doc (long text is copied to your clipboard to paste); Home chores and
+// appliance service -> a filled-in Google Calendar event; Developer -> a filled-in GitHub issue
+// on the workspace repository (diff copied). Food keeps its
 // store hand-off. AgentOS never books, buys, sends or posts: the site waits for you.
-import type { Mission, Task } from "@/api";
-import { openAfterApproval, prepareStoreTab, safeStoreUrl } from "@/food/shopping";
+import { post, type ActionApproval, type Mission, type Task } from "@/api";
+import { inDesktop, openAfterApproval, prepareStoreTab, safeStoreUrl } from "@/food/shopping";
 
 export interface SiteHandoff {
   url: string;
@@ -18,7 +20,7 @@ const outputsOf = (mission: Mission, match: (t: Task) => boolean): Out | undefin
   mission.tasks.find(match)?.outputs as Out | undefined;
 const byId = (id: string) => (t: Task) => t.id === id;
 const byAgent = (id: string) => (t: Task) => t.agent_id === id;
-const ALLOWED = ["booking.com", "mail.google.com", "calendar.google.com", "studio.youtube.com", "docs.google.com", "amazon.in", "flipkart.com", "croma.com", "reliancedigital.in", "vijaysales.com", "tatacliq.com"];
+const ALLOWED = ["github.com", "booking.com", "mail.google.com", "calendar.google.com", "studio.youtube.com", "docs.google.com", "amazon.in", "flipkart.com", "croma.com", "reliancedigital.in", "vijaysales.com", "tatacliq.com"];
 
 /** https only, no credentials, and on a site AgentOS knows (defence in depth). */
 function safe(url: string | undefined | null): string | null {
@@ -77,13 +79,30 @@ function mail(mission: Mission): SiteHandoff | null {
   return { url: `https://mail.google.com/mail/?${q}`, label: "Gmail" };
 }
 
-function calendar(mission: Mission, taskId: string): SiteHandoff | null {
-  const out = outputsOf(mission, byId(taskId));
-  const sessions = ((out?.timetable as Out | undefined)?.sessions ?? []) as { date: string }[];
-  const first = sessions.map((s) => s.date).sort()[0];
+// Home: a new Google Calendar event, filled in, for the soonest chore or appliance service
+// (overdue ones are due today); the whole list goes in the details and on the clipboard.
+// Calendar saves nothing until you press Save.
+function home(mission: Mission): SiteHandoff | null {
+  const today = ymd(new Date());
+  const chores = ((outputsOf(mission, byId("tasks"))?.reminders ?? []) as { title: string; due: string; overdue?: boolean }[]).map((r) => ({
+    title: r.title,
+    due: r.overdue || r.due < today ? today : r.due,
+    note: r.overdue ? "overdue" : "",
+  }));
+  const service = ((outputsOf(mission, byId("maintenance"))?.items ?? []) as { appliance: string; task: string; due: string; overdue?: boolean }[]).map((m) => ({
+    title: `${m.appliance}: ${m.task}`,
+    due: m.overdue || m.due < today ? today : m.due,
+    note: m.overdue ? `overdue since ${m.due}` : "",
+  }));
+  const items = [...chores, ...service].filter((i) => /^\d{4}-\d{2}-\d{2}$/.test(i.due)).sort((a, b) => a.due.localeCompare(b.due));
+  const first = items[0];
   if (!first) return null;
-  const [y, m, d] = first.split("-").map(Number);
-  return { url: `https://calendar.google.com/calendar/r/day/${y}/${m}/${d}`, label: "Google Calendar" };
+  const day = first.due.replaceAll("-", "");
+  const next = ymd(new Date(Date.parse(`${first.due}T00:00:00Z`) + 86_400_000)).replaceAll("-", "");
+  const list = items.map((i) => `• ${i.due} ${i.title}${i.note ? ` (${i.note})` : ""}`).join("\n");
+  const title = items.length > 1 ? `${first.title} (+${items.length - 1} more home tasks)` : first.title;
+  const q = new URLSearchParams({ action: "TEMPLATE", text: title, dates: `${day}/${next}`, details: `Planned by AgentOS Home Manager:\n${list}` });
+  return { url: `https://calendar.google.com/calendar/render?${q}`, label: "Google Calendar", copy: list };
 }
 
 function creator(mission: Mission): SiteHandoff | null {
@@ -96,14 +115,42 @@ function student(mission: Mission): SiteHandoff | null {
   return typeof notes === "string" && notes ? { url: "https://docs.google.com/document/create", label: "Google Docs", copy: notes } : null;
 }
 
-/** Where this mission's result opens once approved, or null (Developer, Home: stays here). */
+// The workspace repository's GitHub page, from /status (set by the deck as it loads).
+let repositoryUrl: string | null = null;
+export function rememberRepository(url: string | null | undefined) {
+  repositoryUrl = url && /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(url) ? url : null;
+}
+
+const GITHUB_URL_BUDGET = 7000; // keep the whole link well under browser and GitHub limits
+
+// Developer: a new GitHub issue on the workspace's repository, filled in with the issue, the
+// fix summary, the test result and the verified diff (the full diff is also copied to your
+// clipboard). GitHub posts nothing until you press Submit.
+function developer(mission: Mission): SiteHandoff | null {
+  if (!repositoryUrl || mission.role_id !== "developer") return null;
+  const find = (key: string) => mission.tasks.map((t) => t.outputs as Out | undefined).find((o) => o && key in o);
+  const diff = find("diff")?.diff;
+  if (typeof diff !== "string" || !diff) return null;
+  const issue = (find("issue")?.issue ?? {}) as { title?: string; problem?: string };
+  const summary = String(find("diff")?.summary ?? "");
+  const tests = find("passed")?.passed === true ? "Tests pass after the fix (verified locally by AgentOS)." : "";
+  const title = (issue.title || summary || mission.goal).slice(0, 200);
+  const head = [issue.problem && `**Problem**\n${issue.problem}`, summary && `**Fix**\n${summary}`, tests].filter(Boolean).join("\n\n");
+  const fence = (text: string) => `\n\n\`\`\`diff\n${text}\n\`\`\``;
+  const link = (body: string) => `${repositoryUrl}/issues/new?${new URLSearchParams({ title, body })}`;
+  let url = link(head + fence(diff));
+  if (url.length > GITHUB_URL_BUDGET) url = link(`${head}\n\n_The full diff is on your clipboard: paste it here._`);
+  return { url, label: "GitHub (new issue)", copy: diff };
+}
+
+/** Where this mission's result opens once approved, or null if there is nowhere to go. */
 export function siteFor(mission: Mission): SiteHandoff | null {
+  if (mission.role_id === "developer") return developer(mission);
   const contract = mission.planning?.contract;
   if (contract === "trip_v1") return trip(mission);
   if (contract === "shopping_v1") return shopping(mission);
   if (contract === "mail_triage_v1") return mail(mission);
-  if (contract === "exam_prep_v1") return calendar(mission, "schedule");
-  if (contract === "study_schedule_v1") return calendar(mission, "timetable");
+  if (contract === "home_v1") return home(mission);
   if (mission.tasks.some(byAgent("creator_script"))) return creator(mission);
   if (mission.tasks.some(byAgent("student_notes")) || mission.tasks.some(byAgent("student_source_notes"))) return student(mission);
   return null;
@@ -115,9 +162,86 @@ export function siteFor(mission: Mission): SiteHandoff | null {
  */
 export function prepareApprovalTab(mission: Mission) {
   if (mission.planning?.contract === "food_v1") return prepareStoreTab(mission);
+  if (isStudyPlan(mission)) return { approved: () => void stageStudyCalendar(mission), failed: () => undefined };
   const site = siteFor(mission);
   const url = site ? safe(site.url) : null;
   if (!site || !url) return { approved: () => undefined, failed: () => undefined };
   if (site.copy) void navigator.clipboard?.writeText(site.copy).catch(() => undefined);
   return openAfterApproval(url);
+}
+
+// ---------------------------------------------------------------- study plans -> your calendar
+//
+// An approved study plan is not a calendar yet. Approving it stages the calendar write ("Add N
+// study sessions to your calendar", plus exam reminders); that write is its own approval. Once
+// it has run for real, Google Calendar opens on the first study day, where the sessions now
+// are. In offline demo mode nothing reaches your calendar, and the app says so.
+
+const STUDY_PLANS: Record<string, { path: (id: string) => string; body: unknown; task: string }> = {
+  exam_prep_v1: { path: (id) => `/workflows/exam-prep/${id}/apply`, body: { reminders: true, calendar: true, emails: [] }, task: "schedule" },
+  study_schedule_v1: { path: (id) => `/workflows/scheduler/${id}/calendar`, body: {}, task: "timetable" },
+};
+
+export const isStudyPlan = (mission: Mission) => Object.hasOwn(STUDY_PLANS, mission.planning?.contract ?? "");
+
+/** Stage the plan's calendar write for approval. Already staged (409) is fine: nothing to do. */
+export async function stageStudyCalendar(mission: Mission): Promise<boolean> {
+  const plan = STUDY_PLANS[mission.planning?.contract ?? ""];
+  if (!plan) return false;
+  try {
+    await post(plan.path(mission.id), plan.body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The day view of the first event in a calendar batch, e.g. .../r/day/2026/12/9. With the
+ * account the events were written to, Calendar opens as that account (authuser), not as
+ * whichever Google account the browser happens to show.
+ */
+export function calendarDayUrl(events: { start?: string }[], account?: string | null): string | null {
+  const first = events.map((e) => e.start ?? "").filter((s) => /^\d{4}-\d{2}-\d{2}/.test(s)).sort()[0];
+  if (!first) return null;
+  const [y, m, d] = first.slice(0, 10).split("-").map(Number);
+  const as = account && /^[^\s@]+@[^\s@]+$/.test(account) ? `?authuser=${encodeURIComponent(account)}` : "";
+  return `https://calendar.google.com/calendar/r/day/${y}/${m}/${d}${as}`;
+}
+
+export const OFFLINE_CALENDAR =
+  "Offline demo: nothing was added to your Google Calendar. Restart AgentOS in live mode to add the sessions for real, or import timetable.ics from the mission's evidence into Google Calendar.";
+
+/**
+ * Call inside the press that approves an action. A calendar batch that will run for real gets a
+ * tab now (so it is not blocked as a popup); once Google reports the events created, the tab
+ * shows that day in Google Calendar. Anything else (other tools, offline runs) opens nothing.
+ */
+export function prepareActionTab(action: ActionApproval) {
+  const none = { done: (_: ActionApproval) => null as string | null, failed: () => undefined };
+  if (action.tool_id !== "calendar_create_events") return none;
+  const events = (action.inputs.events ?? []) as { start?: string }[];
+  if (action.provider_mode === "offline") return { ...none, done: () => OFFLINE_CALENDAR };
+  if (!calendarDayUrl(events)) return none;
+  const tab = inDesktop() ? null : window.open("", "_blank");
+  return {
+    done: (result: ActionApproval) => {
+      const created = Number(result.result?.created ?? 0);
+      if (result.status !== "EXECUTED" || !created) {
+        tab?.close();
+        return result.status === "EXECUTED" ? "Google reported no events created." : null;
+      }
+      const account = typeof result.result?.calendar === "string" ? result.result.calendar : null;
+      const url = calendarDayUrl(events, account)!;
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else window.open(url, "_blank", "noopener,noreferrer");
+      const sessions = `${created} study session${created === 1 ? "" : "s"}`;
+      return account
+        ? `${sessions} added to the Google Calendar of ${account}. Signed in to Google as someone else? Switch to that account to see them.`
+        : `${sessions} added to your Google Calendar.`;
+    },
+    failed: () => tab?.close(),
+  };
 }

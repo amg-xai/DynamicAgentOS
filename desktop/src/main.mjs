@@ -9,6 +9,7 @@ import { installShell } from './shell.mjs';
 
 // Keep in step with ALLOWED in frontend/control/src/lib/approvalSites.ts.
 const APPROVAL_SITES = [
+  'github.com',
   'booking.com',
   'mail.google.com',
   'calendar.google.com',

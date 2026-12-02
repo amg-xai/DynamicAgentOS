@@ -227,6 +227,7 @@ export interface Site {
 
 export interface SystemStatus {
   user_role: "viewer" | "operator" | "admin";
+  repository_url?: string | null; // the workspace repository on GitHub, if it has a GitHub remote
   active_runs: number;
   workflows: { role_id: string; name: string; ready: boolean; reason: string | null }[];
 }

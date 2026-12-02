@@ -1,6 +1,7 @@
 // System-wide data shared by every screen, polled every 10 s.
 import { createContext, useContext, type ReactNode } from "react";
 import { api, ApiError, type Mission, type Notification, type ProviderHealth, type Role, type Site, type SystemStatus } from "@/api";
+import { rememberRepository } from "@/lib/approvalSites";
 import { useApi } from "@/lib/hooks";
 
 export interface Deck {
@@ -54,6 +55,7 @@ async function loadDeck() {
 
 export function DeckProvider({ children }: { children: ReactNode }) {
   const { data, error, reload } = useApi(loadDeck, [], 10_000);
+  rememberRepository(data?.status?.repository_url); // where approved Developer results go
   const value: Deck = {
     roles: data?.roles ?? [],
     status: data?.status,

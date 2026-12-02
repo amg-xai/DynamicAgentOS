@@ -27,7 +27,24 @@ class ProviderAuthenticationFailure(ProviderFailure):
 
 
 class ProviderRateLimitFailure(ProviderFailure):
-    pass
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+# A 429 means the provider did no work, so the same reserved request is sent again after the
+# wait it asks for (free tiers, e.g. Groq's tokens-per-minute limit). Bounded: a few short
+# waits, never past the request deadline, and never a second allowance reservation.
+RATE_LIMIT_RETRIES = 2
+RATE_LIMIT_MAX_WAIT = 30.0
+
+
+def retry_after_seconds(value: str | None) -> float | None:
+    try:
+        seconds = float(value) if value is not None else None
+    except ValueError:
+        return None
+    return seconds if seconds is not None and 0 <= seconds <= RATE_LIMIT_MAX_WAIT else None
 
 
 class ModelSettings(Definition):
@@ -161,6 +178,10 @@ class ModelSettings(Definition):
 class ResponsesExecutor:
     provider_name = "responses"
     request_path = "/responses"
+    # Developer patches: find/replace edits, diff built in code (adapters/edits.py). Cloud
+    # models fix the right line but write unusable hunk headers (a bare "@@"), so git rejects
+    # hand-written diffs; edits from gpt-oss-120b on Groq applied 3/3 where diffs failed 3/3.
+    prefers_edits = True
 
     def __init__(
         self, settings: ModelSettings, *, transport: httpx.AsyncBaseTransport | None = None
@@ -223,9 +244,16 @@ class ResponsesExecutor:
                 trust_env=False,
             ) as client:
                 await self.preflight(client)
-                result = await self.request_json(
-                    client, "POST", self.request_path, content=encoded, headers=headers
-                )
+                for attempt in range(RATE_LIMIT_RETRIES + 1):
+                    try:
+                        result = await self.request_json(
+                            client, "POST", self.request_path, content=encoded, headers=headers
+                        )
+                        break
+                    except ProviderRateLimitFailure as limited:
+                        if attempt == RATE_LIMIT_RETRIES or limited.retry_after is None:
+                            raise
+                        await asyncio.sleep(limited.retry_after + 0.5)
             outputs: Any = json.loads(
                 self.result_text(result), parse_constant=self._reject_constant
             )
@@ -267,7 +295,10 @@ class ResponsesExecutor:
             if response.status_code in {401, 403}:
                 raise ProviderAuthenticationFailure("Provider authentication failed")
             if response.status_code == 429:
-                raise ProviderRateLimitFailure("Provider rate limit reached")
+                raise ProviderRateLimitFailure(
+                    "Provider rate limit reached",
+                    retry_after_seconds(response.headers.get("retry-after")),
+                )
             if response.status_code != 200:
                 raise ProviderFailure("Provider request failed")
             content = bytearray()

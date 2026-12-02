@@ -63,8 +63,10 @@ Put a rigged `.glb` in `.agentos/avatars/` (the newest one is used; up to 150 MB
 `AGENTOS_ASSISTANT_AVATAR` to its path, and restart the backend. It replaces the trickster
 everywhere, served from `/assistant/avatar-model`. The same states drive the model's own
 skeleton (Mixamo-style bone names: `Head`, `Neck`, `Spine2`, `LeftArm`, `RightArm`): the head
-follows the pointer, leans in to listen, glances up to think, the right arm lifts to greet,
-and errors shake the head. It speaks like the built-in avatar: while an answer is read aloud
+follows the pointer and the hands gesture through every finger joint: a wave to greet, a
+cupped hand to listen, an index finger raised beside the head to think, open palms that beat,
+lift and spread with the speech while answering, a thumbs-up on success and a shrug on an
+error. It speaks like the built-in avatar: while an answer is read aloud
 (ElevenLabs or the browser voice) the head nods and its emissive parts (eyes, lights, an arc
 reactor) pulse with the speech's real loudness, since a helmet has no mouth to move.
 

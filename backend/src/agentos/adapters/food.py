@@ -16,6 +16,7 @@ from agentos.domain.food import (
     DataSource,
     DishPlan,
     PantryItem,
+    Pick,
     RecipesOutput,
     StoreScore,
 )
@@ -26,6 +27,7 @@ from agentos.services.food_planning import _review, food_evidence, food_kind
 from agentos.services.tools import ToolRegistry
 
 _RANK: dict[str, int] = {"fixture": 0, "cache": 1, "live": 2}
+Picked = tuple[dict[str, Any], int, Pick]  # listing, packs, why (food.pick_product)
 
 
 class FoodExecutor:
@@ -92,7 +94,7 @@ class FoodExecutor:
             sources: list[DataSource] = []
             notices: list[str] = []
             comparison: tuple[StoreScore, ...] = ()
-            matches: dict[str, dict[str, Any] | None] = {}
+            matches: dict[str, Picked | None] = {}
 
             async def search(params: dict[str, Any]) -> list[dict[str, Any]]:
                 found = await self.tools.execute(
@@ -110,22 +112,26 @@ class FoodExecutor:
                 # results for that store (its pages are not opened), plus its app rating.
                 stores = active_sites().all("grocery")
                 found_prices: dict[str, dict[str, float]] = {}
-                per_store: dict[str, dict[str, dict[str, Any] | None]] = {}
+                per_store: dict[str, dict[str, Picked | None]] = {}
                 for store in stores:
                     if "search_handoff" not in store.capabilities:
                         continue
                     per_store[store.id] = {}
                     for need in needs:
-                        match = food.best_match(
+                        picked = food.pick_product(
                             await search(
                                 {"query": need.display, "max_results": 5, "currency": "INR",
                                  "site_domain": store.domain, "snippets_only": True}
                             ),
                             need,
                         )  # fmt: skip
-                        per_store[store.id][need.name] = match
-                        if match:
-                            found_prices.setdefault(store.id, {})[need.name] = float(match["price"])
+                        per_store[store.id][need.name] = picked
+                        if picked:
+                            # What covering the recipe's amount costs there (packs x price).
+                            product, packs, _ = picked
+                            found_prices.setdefault(store.id, {})[need.name] = round(
+                                float(product["price"]) * packs, 2
+                            )
                 comparison = food.rank_stores(
                     found_prices,
                     len(needs),
@@ -148,12 +154,13 @@ class FoodExecutor:
                 site = active_sites().get(inputs["site"])
             for need in needs:
                 if inputs["site"] == AUTO_SITE:
-                    match = matches.get(need.name)
+                    picked = matches.get(need.name)
                 else:
-                    match = food.best_match(
+                    picked = food.pick_product(
                         await search({"query": need.display, "max_results": 5, "currency": "INR"}),
                         need,
                     )
+                match, packs, pick = picked if picked else (None, 1, None)
                 link = active_sites().handoff(site.id, need.display)
                 lines.append(
                     CartLine(
@@ -167,6 +174,8 @@ class FoodExecutor:
                         seller=str(match.get("seller", ""))[:120] if match else "",
                         handoff_url=link.url,
                         searched=link.searched,
+                        packs=packs,
+                        pick=pick,
                     )
                 )
                 self._say(

@@ -701,6 +701,92 @@
                 "searched": {
                   "title": "Searched",
                   "type": "boolean"
+                },
+                "packs": {
+                  "default": 1,
+                  "maximum": 50,
+                  "minimum": 1,
+                  "title": "Packs",
+                  "type": "integer"
+                },
+                "pick": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Why this listing is the best pick for an item: computed by code from the search\nresults (untrusted listing data). Signals a listing does not state are left out and\nnamed in `missing`, never guessed.",
+                      "properties": {
+                        "score": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "title": "Score",
+                          "type": "number"
+                        },
+                        "pack": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Pack"
+                        },
+                        "unit_price": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Unit Price"
+                        },
+                        "considered": {
+                          "maximum": 50,
+                          "minimum": 1,
+                          "title": "Considered",
+                          "type": "integer"
+                        },
+                        "reasons": {
+                          "items": {
+                            "maxLength": 160,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 6,
+                          "title": "Reasons",
+                          "type": "array"
+                        },
+                        "missing": {
+                          "default": [],
+                          "items": {
+                            "maxLength": 40,
+                            "type": "string"
+                          },
+                          "maxItems": 6,
+                          "title": "Missing",
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "score",
+                        "pack",
+                        "unit_price",
+                        "considered",
+                        "reasons"
+                      ],
+                      "title": "Pick",
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
                 }
               },
               "required": [
@@ -1229,6 +1315,92 @@
                 "searched": {
                   "title": "Searched",
                   "type": "boolean"
+                },
+                "packs": {
+                  "default": 1,
+                  "maximum": 50,
+                  "minimum": 1,
+                  "title": "Packs",
+                  "type": "integer"
+                },
+                "pick": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Why this listing is the best pick for an item: computed by code from the search\nresults (untrusted listing data). Signals a listing does not state are left out and\nnamed in `missing`, never guessed.",
+                      "properties": {
+                        "score": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "title": "Score",
+                          "type": "number"
+                        },
+                        "pack": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Pack"
+                        },
+                        "unit_price": {
+                          "anyOf": [
+                            {
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Unit Price"
+                        },
+                        "considered": {
+                          "maximum": 50,
+                          "minimum": 1,
+                          "title": "Considered",
+                          "type": "integer"
+                        },
+                        "reasons": {
+                          "items": {
+                            "maxLength": 160,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 6,
+                          "title": "Reasons",
+                          "type": "array"
+                        },
+                        "missing": {
+                          "default": [],
+                          "items": {
+                            "maxLength": 40,
+                            "type": "string"
+                          },
+                          "maxItems": 6,
+                          "title": "Missing",
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "score",
+                        "pack",
+                        "unit_price",
+                        "considered",
+                        "reasons"
+                      ],
+                      "title": "Pick",
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
                 }
               },
               "required": [

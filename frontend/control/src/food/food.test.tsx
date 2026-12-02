@@ -71,12 +71,59 @@ describe("food hand-off", () => {
     expect(screen.getByLabelText("Chosen")).toBeTruthy();
     expect(screen.getByText("no search link")).toBeTruthy();
     cleanup();
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const tab = { opener: {} as unknown, focus: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const saved = () => JSON.parse(localStorage.getItem("agentos.shopping.m1")!);
     render(<ShoppingRun mission={mission()} sites={sites} highlight />);
-    fireEvent.click(screen.getByRole("button", { name: /Start on Zepto/ }));
-    expect(open).toHaveBeenCalledWith("https://www.zepto.com/search?query=paneer", "_blank", "noopener,noreferrer");
-    fireEvent.click(screen.getByRole("button", { name: "paneer: not yet" }));
-    expect(screen.getByRole("button", { name: /Next: tomato/ })).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem("agentos.shopping.m1")!)).toEqual({ paneer: "got" });
+    // Start: the first item opens in the run's one store tab, with a big "add this" panel.
+    fireEvent.click(screen.getByRole("button", { name: /Start on Zepto: paneer/ }));
+    expect(open).toHaveBeenLastCalledWith("https://www.zepto.com/search?query=paneer", "agentos-store");
+    expect(tab.opener).toBeNull();
+    expect(screen.getByText("Now on Zepto")).toBeTruthy();
+    expect(saved()).toEqual({ paneer: "opened" });
+    // One press ticks what you added and moves the same tab to the next item.
+    fireEvent.click(screen.getByRole("button", { name: /Added paneer → next: tomato/ }));
+    expect(open).toHaveBeenLastCalledWith("https://www.zepto.com/search?query=tomato", "agentos-store");
+    expect(saved()).toEqual({ paneer: "got", tomato: "opened" });
+    fireEvent.click(screen.getByRole("button", { name: /Added tomato → done/ }));
+    expect(saved()).toEqual({ paneer: "got", tomato: "got" });
+    expect(screen.getByText(/All items ticked/)).toBeTruthy();
+    // Unticking puts an item back on the list, to start again from.
+    fireEvent.click(screen.getByRole("button", { name: "tomato: got it" }));
+    expect(saved()).toEqual({ paneer: "got" });
+    expect(screen.getByRole("button", { name: /Start on Zepto: tomato/ })).toBeTruthy();
+  });
+
+  it("shows the best pick to add, how many packs, and why", () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const picked = mission();
+    const cart = picked.tasks[0].outputs as { lines: object[] };
+    cart.lines[0] = {
+      ...line("paneer", "https://www.zepto.com/search?query=paneer"),
+      match_title: "Paneer 100 g",
+      price: 40,
+      packs: 2,
+      pick: { score: 0.9, pack: "100 g", unit_price: "₹400/kg", considered: 2, reasons: ["2 x 100 g covers 200 g for ₹80 (₹400/kg)"], missing: ["rating"] },
+    };
+    const copy = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText: copy } });
+    render(<ShoppingRun mission={picked} sites={sites} highlight />);
+    fireEvent.click(screen.getByRole("button", { name: /Start on Zepto: paneer/ }));
+    expect(screen.getByText((_, el) => el?.tagName === "DIV" && el.textContent === "Add 2 × Paneer 100 g")).toBeTruthy();
+    expect(screen.getByText(/Best pick for 200 g paneer · ≈ ₹80 · ₹400\/kg · score 90\/100/)).toBeTruthy();
+    expect(screen.getAllByText("· 2 x 100 g covers 200 g for ₹80 (₹400/kg)").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/not stated, so not scored: rating/).length).toBeGreaterThan(0);
+    expect(copy).toHaveBeenCalledWith("2 x Paneer 100 g");
+    // Tomato is priced by an older cart without a pick: no "nothing found" message for it.
+    expect(screen.queryByText(/No listing named it/)).toBeNull();
+  });
+
+  it("skip passes over the open item and moves on", () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    render(<ShoppingRun mission={mission()} sites={sites} highlight={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /Start on Zepto: paneer/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(JSON.parse(localStorage.getItem("agentos.shopping.m1")!)).toEqual({ paneer: "skipped", tomato: "opened" });
+    expect(screen.getByText("skipped")).toBeTruthy();
   });
 });

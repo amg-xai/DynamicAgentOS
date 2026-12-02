@@ -13,6 +13,17 @@ export interface CartLineView {
   price: number | null;
   handoff_url: string;
   searched: boolean;
+  packs?: number; // packs of the pick that cover the recipe's amount
+  pick?: PickView | null; // why this listing was chosen (scored by code)
+}
+
+export interface PickView {
+  score: number;
+  pack: string | null; // "500 g"
+  unit_price: string | null; // "₹48/kg"
+  considered: number;
+  reasons: string[];
+  missing: string[];
 }
 
 export interface StoreScoreView {
@@ -67,6 +78,25 @@ export function prepareStoreTab(mission: Mission) {
   };
 }
 
+// The shopping run's one store tab: every item opens in it, so a run of eight items is one tab
+// that moves along, not eight. Named, so later opens find and reuse it.
+export const STORE_TAB = "agentos-store";
+
+/**
+ * Open a store link in the shopping run's tab (reused across items). The store gets no handle
+ * on Mission Control. The desktop app hands every allowed link to your own browser instead.
+ */
+export function openInStoreTab(url: string) {
+  if (inDesktop()) return void window.open(url, "_blank", "noopener,noreferrer");
+  const tab = window.open(url, STORE_TAB);
+  try {
+    if (tab) tab.opener = null; // a reused tab is already cross-origin and opener-free
+  } catch {
+    /* cross-origin: nothing to clear */
+  }
+  tab?.focus();
+}
+
 /** Inside the desktop app (Electron), whose link handler sends allowed sites to your browser. */
 export const inDesktop = () => typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent);
 
@@ -83,7 +113,8 @@ export function openAfterApproval(url: string) {
   const tab = window.open("", "_blank");
   return {
     approved: () => {
-      if (!tab) return;
+      // Blocked up front (no tab): try once more now rather than silently opening nothing.
+      if (!tab) return void window.open(url, "_blank", "noopener,noreferrer");
       tab.opener = null; // the site gets no handle on Mission Control
       tab.location.href = url;
     },
@@ -93,7 +124,10 @@ export function openAfterApproval(url: string) {
 
 const KEY = (missionId: string) => `agentos.shopping.${missionId}`;
 
-export function loadRun(missionId: string): Record<string, "opened" | "got"> {
+/** opened: in the store tab now; got: added to your cart; skipped: passed over this run. */
+export type RunState = "opened" | "got" | "skipped";
+
+export function loadRun(missionId: string): Record<string, RunState> {
   try {
     return JSON.parse(localStorage.getItem(KEY(missionId)) ?? "{}");
   } catch {
@@ -101,7 +135,7 @@ export function loadRun(missionId: string): Record<string, "opened" | "got"> {
   }
 }
 
-export function saveRun(missionId: string, run: Record<string, "opened" | "got">) {
+export function saveRun(missionId: string, run: Record<string, RunState>) {
   try {
     localStorage.setItem(KEY(missionId), JSON.stringify(run));
   } catch {

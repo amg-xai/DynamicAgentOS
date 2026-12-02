@@ -1,7 +1,7 @@
 """Food & Groceries logic: plain code, deterministic, recomputed by the contract.
 
 Parsing what you have, suggesting dishes from the curated catalogue, scaling a dish,
-picking the cheapest matching product, and verifying the cart. No model writes any of
+picking the best listing for each item, and verifying the cart. No model writes any of
 it, and nothing here can order: the output is search links you open yourself.
 """
 
@@ -26,6 +26,7 @@ from agentos.domain.food import (
     Need,
     PantryItem,
     PantryOutput,
+    Pick,
     RecipesOutput,
     ReviewOutput,
     StoreScore,
@@ -343,19 +344,208 @@ def to_buy(dish: DishPlan) -> tuple[Need, ...]:
     return tuple(n for n in dish.needs if not n.have and not n.staple)[:20]
 
 
-def best_match(products: Iterable[dict[str, Any]], need: Need) -> dict[str, Any] | None:
-    """The cheapest listed product whose title names the ingredient (untrusted data)."""
+# ---------------------------------------------------------------- best pick per item
+#
+# Each item's listings (untrusted search results) are scored by code on what they state:
+#   value      45%  what covering the recipe's amount costs (packs x price), vs the cheapest
+#   freshness  20%  "fresh", "organic", "farm fresh" up; "frozen", "dried", "canned" down
+#   fit        15%  how little is left over (1 x 500 g for 300 g beats 1 x 2 kg)
+#   rating     12%  the listing's star rating, when it has one
+#   reviews     8%  how many ratings back it (log scale), when stated
+# A signal a listing does not state is left out and the rest re-weighted; the pick names it.
+# Listings in another form than the recipe uses ("tomato ketchup" for tomato) or that only
+# mention the item in passing ("cheaper than paneer") are not candidates. When some listings
+# state a pack size we can compare, only those compete: an unknown amount is not a bargain.
+
+PICK_WEIGHTS = {"value": 0.45, "freshness": 0.20, "fit": 0.15, "rating": 0.12, "reviews": 0.08}
+_FORMS = {
+    "ketchup", "sauce", "puree", "paste", "powder", "pickle", "achar", "chips", "juice", "soup",
+    "masala", "flakes", "seeds", "oil", "jam", "candy", "namkeen", "bhujia", "papad", "noodles",
+    "mix", "cubes", "essence", "flavour", "flavor", "biscuits", "cake", "chocolate",
+}  # fmt: skip
+_PASSING = re.compile(r"\b(?:than|free|substitute|alternative|vs|versus|instead|like)\b")
+_FRESH = re.compile(r"\b(?:fresh|organic|farm[- ]fresh|handpicked|hand[- ]picked|natural)\b")
+_STALE = re.compile(r"\b(?:frozen|dried|dehydrated|canned|tinned|preserved|instant)\b")
+_PACK = re.compile(
+    r"(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*"
+    r"(kgs?|g|gms?|grams?|ml|l|ltrs?|litres?|liters?|pcs?|pieces?|units?|nos|bunch(?:es)?|dozen)\b"
+)
+# About how much one piece weighs, so a recipe in pieces can be compared with packs by weight.
+PIECE_GRAMS = {
+    "tomato": 100, "onion": 150, "potato": 150, "capsicum": 150, "carrot": 80,
+    "green_chilli": 5, "cauliflower": 600, "spring_onion": 15, "egg": 50,
+}  # fmt: skip
+
+
+def _pack(title: str) -> tuple[float, str] | None:
+    """The pack size a listing title states, as (amount, "g" | "ml" | "pcs")."""
+    match = _PACK.search(title.lower())
+    if not match:
+        return None
+    count = int(match[1]) if match[1] else 1
+    amount, unit = float(match[2]) * count, match[3]
+    if amount <= 0:
+        return None
+    if unit.startswith("kg"):
+        return amount * 1000, "g"
+    if unit in {"g", "gm", "gms", "gram", "grams"}:
+        return amount, "g"
+    if unit == "ml":
+        return amount, "ml"
+    if unit.startswith(("l", "ltr")):
+        return amount * 1000, "ml"
+    if unit == "dozen":
+        return amount * 12, "pcs"
+    return amount, "pcs"  # pieces, units, nos, bunches
+
+
+def _needed(need: Need, unit: str) -> float | None:
+    """The recipe's amount in the pack's unit, or None when they cannot be compared."""
+    if need.unit == unit or {need.unit, unit} == {"g", "ml"}:  # water-like: 1 g ~ 1 ml
+        return need.quantity
+    grams = PIECE_GRAMS.get(need.name)
+    if grams and need.unit == "pcs" and unit in {"g", "ml"}:
+        return need.quantity * grams
+    if grams and need.unit in {"g", "ml"} and unit == "pcs":
+        return need.quantity / grams
+    return None
+
+
+def _size(amount: float, unit: str) -> str:
+    if unit == "g" and amount >= 1000:
+        return f"{amount / 1000:g} kg"
+    if unit == "ml" and amount >= 1000:
+        return f"{amount / 1000:g} l"
+    if unit == "pcs":
+        return f"{amount:g} pc" if amount == 1 else f"{amount:g} pcs"
+    return f"{amount:g} {unit}"
+
+
+def _per(price: float, amount: float, unit: str) -> str:
+    if unit == "pcs":
+        return f"₹{price / amount:,.1f}/pc"
+    per = {"g": "kg", "ml": "l"}[unit]
+    return f"₹{price / amount * 1000:,.0f}/{per}"
+
+
+def _number(value: Any) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    product: dict[str, Any]  # the listing, title cleaned and price as a number
+    price: float
+    pack: tuple[float, str] | None  # comparable pack size, else None
+    wanted: float  # the recipe's amount in the pack's unit (0 when not comparable)
+    packs: int
+    rating: float | None
+    reviews: float | None
+    fresh: float
+
+    @property
+    def cost(self) -> float:
+        return self.price * self.packs
+
+
+def pick_product(
+    products: Iterable[dict[str, Any]], need: Need
+) -> tuple[dict[str, Any], int, Pick] | None:
+    """The best listing for one item, how many packs cover the recipe, and why (pure)."""
     ingredient = catalogue().ingredients[need.name]
     spellings = {need.display.lower(), ingredient.id.replace("_", " "), *ingredient.aliases}
-    matches = []
+    own_words = {w for s in spellings for w in s.split()}
+    candidates: list[_Candidate] = []
     for product in products:
-        title = clean_subject(product.get("title")) or ""
-        price = product.get("price")
-        if not isinstance(price, int | float) or isinstance(price, bool) or price <= 0:
+        title = (clean_subject(product.get("title")) or "")[:200]
+        price = _number(product.get("price"))
+        lower = title.lower()
+        names_it = any(re.search(rf"\b{re.escape(s)}", lower) for s in spellings)
+        if not price or price <= 0 or not names_it:
             continue
-        if any(re.search(rf"\b{re.escape(s)}", title.lower()) for s in spellings):
-            matches.append({**product, "title": title[:200], "price": float(price)})
-    return min(matches, key=lambda p: (p["price"], p["title"])) if matches else None
+        words = set(re.findall(r"[a-z]+", lower))
+        if (words & _FORMS) - own_words or _PASSING.search(lower):
+            continue  # another product made from it, or only mentioned in passing
+        stated = _pack(title)
+        wanted = _needed(need, stated[1]) if stated else None
+        pack = stated if stated and wanted else None
+        packs = min(50, max(1, math.ceil(wanted / pack[0] - 1e-9))) if pack and wanted else 1
+        rating = _number(product.get("rating"))
+        reviews = _number(product.get("reviews_count"))
+        candidates.append(
+            _Candidate(
+                product={**product, "title": title, "price": price},
+                price=price,
+                pack=pack,
+                wanted=wanted or 0.0,
+                packs=packs,
+                rating=rating if rating and 0 < rating <= 5 else None,
+                reviews=reviews if reviews and reviews > 0 else None,
+                fresh=0.1 if _STALE.search(lower) else 1.0 if _FRESH.search(lower) else 0.6,
+            )
+        )
+    pool = [c for c in candidates if c.pack] or candidates
+    if not pool:
+        return None
+    cheapest = min(c.cost for c in pool)
+    most_reviews = max((c.reviews for c in pool if c.reviews), default=0.0)
+
+    def parts(c: _Candidate) -> dict[str, float]:
+        found = {"value": cheapest / c.cost, "freshness": c.fresh}
+        if c.pack:
+            bought = c.packs * c.pack[0]
+            found["fit"] = max(0.0, 1 - (bought - c.wanted) / bought)
+        if c.rating:
+            found["rating"] = c.rating / 5
+        if c.reviews and most_reviews > 0:
+            found["reviews"] = math.log10(1 + c.reviews) / math.log10(1 + most_reviews)
+        return found
+
+    def score(c: _Candidate) -> float:
+        found = parts(c)
+        weight = sum(PICK_WEIGHTS[k] for k in found)
+        return round(sum(PICK_WEIGHTS[k] * v for k, v in found.items()) / weight, 4)
+
+    best = min(pool, key=lambda c: (-score(c), c.cost, c.product["title"]))
+    found = parts(best)
+    reasons = []
+    if best.pack:
+        amount, unit = best.pack
+        reasons.append(
+            f"{best.packs} x {_size(amount, unit)} covers {_amount(need.quantity, need.unit)}"
+            f" for ₹{best.cost:,.0f} ({_per(best.price, amount, unit)})"
+        )
+    else:
+        reasons.append(f"₹{best.cost:,.0f}; pack size not stated in the listing")
+    if len(pool) > 1:
+        reasons.append(
+            "cheapest for what you need"
+            if best.cost == cheapest
+            else f"₹{best.cost - cheapest:,.0f} more than the cheapest, better on the rest"
+        )
+    if best.rating:
+        count = f" from {best.reviews:,.0f} ratings" if best.reviews else ""
+        reasons.append(f"rated {best.rating:.1f}/5{count}")
+    if best.fresh == 1.0:
+        reasons.append("listed as fresh")
+    elif best.fresh < 0.5:
+        reasons.append("frozen, dried or canned form")
+    if found.get("fit", 0.0) >= 0.8:
+        reasons.append("little left over")
+    missing = [
+        label
+        for key, label in (("rating", "rating"), ("reviews", "review count"), ("fit", "pack size"))
+        if key not in found
+    ]
+    pick = Pick(
+        score=score(best),
+        pack=_size(*best.pack) if best.pack else None,
+        unit_price=_per(best.price, *best.pack) if best.pack else None,
+        considered=min(len(pool), 50),
+        reasons=tuple(r[:160] for r in reasons[:6]),
+        missing=tuple(missing),
+    )
+    return best.product, best.packs, pick
 
 
 # ---------------------------------------------------------------- review
@@ -373,7 +563,7 @@ def review(
 ) -> ReviewOutput:
     expected = to_buy(dish)
     priced = [line for line in lines if line.price is not None]
-    total = round(sum(line.price or 0 for line in priced), 2)
+    total = round(sum((line.price or 0) * line.packs for line in priced), 2)  # all packs
     within = None if budget_max is None else total <= budget_max
     links_ok = True
     for line in lines:
@@ -487,17 +677,26 @@ def render_plan(
         lines_md.append("Nothing to buy: you have everything that is not a pantry staple.")
     else:
         lines_md += [
-            "| Item | Amount | Cheapest listed match | Price | Open |",
-            "| --- | --- | --- | --- | --- |",
+            "| Item | Amount | Best pick | Packs | Cost | Why | Open |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
         ]
         for line in lines:
-            price = f"{line.price:,.0f}" if line.price is not None else "-"
+            cost = f"{line.price * line.packs:,.0f}" if line.price is not None else "-"
+            why = "; ".join(line.pick.reasons) if line.pick else "no listing named it"
+            if line.pick and line.pick.missing:
+                why += f" (not stated: {', '.join(line.pick.missing)})"
             label = "search" if line.searched else "home page"
             lines_md.append(
                 f"| {line.display} | {_amount(line.quantity, line.unit)} | "
-                f"{_cell(line.match_title or 'no match found')} | {price} | "
+                f"{_cell(line.match_title or 'no match found')} | "
+                f"{line.packs if line.price is not None else '-'} | {cost} | {_cell(why)} | "
                 f"[{label}]({line.handoff_url}) |"
             )
+        lines_md += [
+            "",
+            "Best pick: scored by code on value for the amount you need, freshness, how little "
+            "is left over, and rating and reviews where the listing states them.",
+        ]
         lines_md += [
             "",
             f"Estimated total: {output.total:,.0f} INR ({output.priced_lines} priced).",
@@ -516,7 +715,19 @@ def shopping_csv(lines: tuple[CartLine, ...], data_source: DataSource) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(
-        ["item", "quantity", "unit", "query", "match", "price", "seller", "source", "link"]
+        [
+            "item",
+            "quantity",
+            "unit",
+            "query",
+            "match",
+            "price",
+            "packs",
+            "score",
+            "seller",
+            "source",
+            "link",
+        ]
     )
     for line in lines:
         row = [
@@ -526,6 +737,8 @@ def shopping_csv(lines: tuple[CartLine, ...], data_source: DataSource) -> str:
             line.query,
             line.match_title or "",
             "" if line.price is None else f"{line.price:.2f}",
+            "" if line.price is None else str(line.packs),
+            f"{line.pick.score:.2f}" if line.pick else "",
             line.seller,
             data_source if line.price is not None else "",
             line.handoff_url,

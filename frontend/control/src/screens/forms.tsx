@@ -1,7 +1,10 @@
 // One launch form per role. Each posts the role's workflow body and opens the new mission.
 import { useEffect, useState, type ReactNode } from "react";
-import { api, post } from "@/api";
+import { api, get, post } from "@/api";
 import IngredientPicker from "@/components/IngredientPicker";
+import { ingredientsFromGoal, type CatalogueIngredient } from "@/food/goalIngredients";
+import { subjectFromGoal } from "@/lib/studySubject";
+import { openInStoreTab } from "@/food/shopping";
 import { useDeck } from "@/lib/deck";
 import { useAction, useApi } from "@/lib/hooks";
 import { go } from "@/lib/router";
@@ -121,12 +124,13 @@ const formClass = "grid gap-4 md:grid-cols-2";
 type SubjectRow = { name: string; exam_date: string; difficulty: string; weight: string; target_hours: string; material: string };
 const blankSubject: SubjectRow = { name: "", exam_date: iso(21), difficulty: "3", weight: "3", target_hours: "", material: "" };
 
-function useStudyPlan() {
+/** Shared study-plan fields. The first subject is the one your goal names (never a sample). */
+function useStudyPlan(goal: string) {
   const [start, setStart] = useState(iso(1));
   const [hours, setHours] = useState(["2", "2", "2", "2", "2", "4", "4"]);
   const [session, setSession] = useState("50");
   const [brk, setBrk] = useState("10");
-  const [subjects, setSubjects] = useState<SubjectRow[]>([{ ...blankSubject, name: "Maths" }]);
+  const [subjects, setSubjects] = useState<SubjectRow[]>(() => [{ ...blankSubject, name: subjectFromGoal(goal) }]);
   const body = () => ({
     settings: {
       start_date: start,
@@ -176,18 +180,19 @@ function useStudyPlan() {
         max={12}
         render={(s, set) => (
           <>
-            <input className={cell("w-36")} placeholder="Name" value={s.name} onChange={(e) => set({ name: e.target.value })} />
+            <input className={cell("w-36")} placeholder="Subject (required)" aria-label="Subject name" value={s.name} onChange={(e) => set({ name: e.target.value })} />
             <input className={cell("w-40")} type="date" aria-label="Exam date" value={s.exam_date} onChange={(e) => set({ exam_date: e.target.value })} />
             <input className={cell("w-20")} type="number" min={1} max={5} aria-label="Difficulty 1-5" title="Difficulty 1–5" value={s.difficulty} onChange={(e) => set({ difficulty: e.target.value })} />
             <input className={cell("w-20")} type="number" min={1} max={5} aria-label="Weight 1-5" title="Weight 1–5" value={s.weight} onChange={(e) => set({ weight: e.target.value })} />
             <input className={cell("w-24")} type="number" placeholder="Hours?" title="Your own hours estimate (optional)" value={s.target_hours} onChange={(e) => set({ target_hours: e.target.value })} />
-            <textarea className={cell("min-h-10 flex-1")} placeholder="Material / topics (one per line, optional)" value={s.material} onChange={(e) => set({ material: e.target.value })} />
+            <textarea className={cell("min-h-10 flex-1")} placeholder="Topics, e.g. LSTM, GRU, CNN (comma separated or one per line)" value={s.material} onChange={(e) => set({ material: e.target.value })} />
           </>
         )}
       />
     </>
   );
-  return { body, fields };
+  const ready = subjects.length > 0 && subjects.every((s) => s.name.trim());
+  return { body, fields, ready };
 }
 
 // ---------------------------------------------------------------- per role
@@ -195,7 +200,7 @@ function useStudyPlan() {
 function StudentForm({ initialGoal }: { initialGoal: string }) {
   const [mode, setMode] = useState<"timetable" | "notes">("timetable");
   const [goal, setGoal] = useState(initialGoal || "Plan my exam revision");
-  const plan = useStudyPlan();
+  const plan = useStudyPlan(initialGoal);
   const { busy, error, launch } = useLaunch();
   return (
     <form
@@ -215,7 +220,7 @@ function StudentForm({ initialGoal }: { initialGoal: string }) {
       <Text label="Goal" value={goal} onChange={setGoal} />
       <div />
       {mode === "timetable" && plan.fields}
-      <Launch busy={busy} error={error} />
+      <Launch busy={busy} error={error} disabled={mode === "timetable" && !plan.ready} label={mode === "timetable" && !plan.ready ? "Name each subject to plan" : undefined} />
     </form>
   );
 }
@@ -224,7 +229,7 @@ function AssistantForm({ initialGoal }: { initialGoal: string }) {
   const [goal, setGoal] = useState(initialGoal || "Exam in 20 days: plan everything");
   const [reminder, setReminder] = useState("08:00");
   const [contacts, setContacts] = useState<{ name: string; email: string; purpose: string }[]>([]);
-  const plan = useStudyPlan();
+  const plan = useStudyPlan(initialGoal);
   const { busy, error, launch } = useLaunch();
   return (
     <form
@@ -254,7 +259,7 @@ function AssistantForm({ initialGoal }: { initialGoal: string }) {
           </>
         )}
       />
-      <Launch busy={busy} error={error} />
+      <Launch busy={busy} error={error} disabled={!plan.ready} label={plan.ready ? undefined : "Name each subject to plan"} />
     </form>
   );
 }
@@ -502,7 +507,19 @@ interface FoodSuggestion {
 
 function FoodForm({ initialGoal }: { initialGoal: string }) {
   const [goal, setGoal] = useState(initialGoal || "Dinner from what I have");
-  const [ingredients, setIngredients] = useState<string[]>(["200 g paneer", "2 onion", "rice"]);
+  // Start from what you said, never from sample values: ingredients named in a goal you typed
+  // (e.g. in the command bar) are filled in once the catalogue loads; otherwise the list is empty.
+  const [ingredients, setIngredients] = useState<string[]>([]);
+  const [fromGoal, setFromGoal] = useState(false);
+  const catalogue = useApi(() => get<CatalogueIngredient[]>("/workflows/food/ingredients"), []);
+  useEffect(() => {
+    if (!initialGoal || !catalogue.data) return;
+    const found = ingredientsFromGoal(initialGoal, catalogue.data);
+    if (found.length) {
+      setIngredients((current) => (current.length ? current : found));
+      setFromGoal(true);
+    }
+  }, [initialGoal, catalogue.data]);
   const [servings, setServings] = useState("2");
   const [diet, setDiet] = useState("veg");
   const [budget, setBudget] = useState("");
@@ -521,14 +538,14 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
   const shopLink = (id: string) =>
     store?.search_url ? store.search_url.replace("{query}", encodeURIComponent(name(id)).replace(/%20/g, "+")) : store?.home_url;
   const chosen = ideas?.suggestions.find((s) => s.dish_id === picked);
-  // Browsers allow one new tab per click, so items open one at a time: each press opens the
-  // next one. A store without a search link has one destination: its home page.
+  // Items open one at a time in a single store tab: each press moves it to the next item.
+  // A store without a search link has one destination: its home page.
   const [nextItem, setNextItem] = useState(0);
   useEffect(() => setNextItem(0), [picked, site]);
   const openNext = (ids: string[]) => {
     const id = ids[nextItem % ids.length];
     const url = shopLink(id);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    if (url) openInStoreTab(url); // the same store tab moves from item to item
     setNextItem((n) => n + 1);
   };
 
@@ -574,10 +591,12 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
         value={ingredients}
         onChange={(next) => {
           setIngredients(next);
+          setFromGoal(false);
           setIdeas(null); // suggestions were for the old list
           setPicked(null);
         }}
       />
+      {fromGoal && <p className="-mt-2 text-xs text-cyan md:col-span-2">Filled in from your goal. Add or remove items to match your kitchen.</p>}
       <Text label="Avoid" value={exclude} onChange={setExclude} hint="Comma separated, e.g. garlic, peanuts" />
       <div className="grid grid-cols-[1fr_1fr] gap-3">
         <Text label="Budget (INR)" type="number" value={budget} onChange={setBudget} />
@@ -653,7 +672,7 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
           </div>
         )}
       </div>
-      <Launch busy={busy} error={error} label={picked ? "2 · Plan this dish and build grocery links" : "Plan with the top match"} />
+      <Launch busy={busy} error={error} disabled={!ingredients.length} label={!ingredients.length ? "Add what you have to plan a meal" : picked ? "2 · Plan this dish and build grocery links" : "Plan with the top match"} />
     </form>
   );
 }

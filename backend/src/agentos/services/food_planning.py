@@ -326,6 +326,10 @@ class FoodContract:
             for line in cart_out.lines:
                 if (line.handoff_url, line.searched) != handoff(cart_out.site, line.query):
                     raise StateConflict("Cart links must come from the site registry")
+                if (line.price is None) != (line.pick is None) or (
+                    line.price is None and line.packs != 1
+                ):
+                    raise StateConflict("Every priced item carries its pick, and only those")
         elif kind == "food_review":
             if ReviewOutput.model_validate(result.outputs) != _review(inputs):
                 raise StateConflict("Food review does not match its recomputation")

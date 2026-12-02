@@ -90,6 +90,22 @@ class RecipesOutput(Definition):
     web_source: DataSource
 
 
+Reason = Annotated[str, Field(min_length=1, max_length=160)]
+
+
+class Pick(Definition):
+    """Why this listing is the best pick for an item: computed by code from the search
+    results (untrusted listing data). Signals a listing does not state are left out and
+    named in `missing`, never guessed."""
+
+    score: float = Field(ge=0, le=1)
+    pack: Annotated[str, Field(max_length=40)] | None  # "500 g", read from the listing title
+    unit_price: Annotated[str, Field(max_length=40)] | None  # "₹48/kg"
+    considered: int = Field(ge=1, le=50)  # listings that named the item and were compared
+    reasons: tuple[Reason, ...] = Field(max_length=6)
+    missing: tuple[Annotated[str, Field(max_length=40)], ...] = Field(default=(), max_length=6)
+
+
 class CartLine(Definition):
     name: Identifier
     display: Name
@@ -97,10 +113,12 @@ class CartLine(Definition):
     unit: Unit
     query: Name
     match_title: Annotated[str, Field(max_length=200)] | None
-    price: float | None = Field(default=None, gt=0, le=1_000_000)
+    price: float | None = Field(default=None, gt=0, le=1_000_000)  # one pack of the pick
     seller: Annotated[str, Field(max_length=120)]
     handoff_url: Annotated[str, Field(max_length=2000)]
     searched: bool  # False: the site only opens its home page
+    packs: int = Field(default=1, ge=1, le=50)  # packs of the pick that cover the quantity
+    pick: Pick | None = None  # why the listing was chosen (None: nothing priced)
 
 
 class StoreScore(Definition):

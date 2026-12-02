@@ -93,17 +93,50 @@ def test_choice_and_scaling() -> None:
         food.choose(items("chicken"), 2, "vegan", (), None)
 
 
-def test_cheapest_listing_that_names_the_item_wins() -> None:
-    need = food.plan_dish(food.catalogue().dish("paneer_bhurji"), 2, ()).needs[0]
+def _need(name: str) -> food.Need:
+    dish = food.plan_dish(food.catalogue().dish("paneer_bhurji"), 2, ())
+    return next(n for n in dish.needs if n.name == name)
+
+
+def test_best_pick_covers_the_amount_and_ignores_passing_mentions() -> None:
+    paneer = _need("paneer")  # 200 g
     products = [
         {"title": "Paneer 500 g", "price": 225},
         {"title": "Paneer 200 g", "price": 95},
-        {"title": "Tofu, cheaper than paneer?", "price": 10},  # names it, still a match
+        {"title": "Tofu, cheaper than paneer?", "price": 10},  # only mentions paneer
         {"title": "Cheese slices", "price": 5},  # does not name paneer
         {"title": "Paneer free", "price": 0},  # no price
     ]
-    assert food.best_match(products, need)["title"] == "Tofu, cheaper than paneer?"  # type: ignore[index]
-    assert food.best_match([{"title": "Cheese", "price": 5}], need) is None
+    product, packs, pick = food.pick_product(products, paneer)  # type: ignore[misc]
+    assert (product["title"], packs) == ("Paneer 200 g", 1)
+    assert pick.pack == "200 g" and pick.unit_price == "₹475/kg" and pick.considered == 2
+    assert "cheapest for what you need" in pick.reasons
+    assert pick.missing == ("rating", "review count")  # not stated, so not guessed
+    assert food.pick_product([{"title": "Cheese", "price": 5}], paneer) is None
+
+
+def test_best_pick_weighs_freshness_rating_and_the_right_form() -> None:
+    tomato = _need("tomato")  # 1 piece, about 100 g
+    products = [
+        {"title": "Tomato 500 g", "price": 24},
+        {"title": "Tomato Ketchup 1 kg", "price": 20},  # another product: never picked
+        {"title": "Fresh tomato hybrid 500 g", "price": 26, "rating": 4.4, "reviews_count": 1200},
+        {"title": "Frozen tomato 500 g", "price": 22},
+    ]
+    product, packs, pick = food.pick_product(products, tomato)  # type: ignore[misc]
+    assert (product["title"], packs) == ("Fresh tomato hybrid 500 g", 1)
+    assert "listed as fresh" in pick.reasons and "rated 4.4/5 from 1,200 ratings" in pick.reasons
+    assert pick.missing == ()
+
+
+def test_best_pick_buys_enough_packs_and_prefers_less_waste() -> None:
+    paneer = _need("paneer")  # 200 g
+    product, packs, pick = food.pick_product(  # type: ignore[misc]
+        [{"title": "Paneer 100 g", "price": 40}, {"title": "Paneer 1 kg", "price": 300}], paneer
+    )
+    # 2 x 100 g (₹80, nothing left over) beats 1 kg (₹300, 800 g left over).
+    assert (product["title"], packs, pick.pack) == ("Paneer 100 g", 2, "100 g")
+    assert pick.reasons[0] == "2 x 100 g covers 200 g for ₹80 (₹400/kg)"
 
 
 # ---------------------------------------------------------------- review

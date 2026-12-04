@@ -3,48 +3,88 @@ import { ShoppingRun, StoreComparison } from "@/food/FoodResult";
 import { AnimatePresence, motion } from "motion/react";
 import { api, get, post, type ActionApproval, type Mission, type MissionEvent, type Task } from "@/api";
 import ArtifactViewer from "@/components/ArtifactViewer";
+import { Bridge, Coach, Compass } from "@/components/Viaduct";
+import "@/components/wayfinder.css";
 import WorkflowCanvas, { type Playback } from "@/components/WorkflowCanvas";
 import { useDeck } from "@/lib/deck";
 import { useAction, useApi, useDebounced } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
 import { go } from "@/lib/router";
 import { lookOf } from "@/roles";
-import { Button, Empty, ErrorBox, inputClass, JsonView, Mono, Panel, ScreenTitle, STATUS_COLOR, StatusPill, timeAgo } from "@/ui";
+import { Button, ErrorBox, JsonView, Mono, Panel, ScreenTitle, STATUS_COLOR, StatusPill, timeAgo } from "@/ui";
 
 const MissionGraph = lazy(() => import("@/three/MissionGraph"));
-const STATUSES = ["", "PENDING", "READY", "RUNNING", "WAITING_APPROVAL", "BLOCKED", "FAILED", "COMPLETED", "CANCELLED"];
+
+// The status filters, shown as the masthead's dot-separated links.
+const STOPS: [string, string][] = [
+  ["", "All"],
+  ["RUNNING", "Running"],
+  ["WAITING_APPROVAL", "Awaiting approval"],
+  ["READY", "Ready"],
+  ["PENDING", "Pending"],
+  ["BLOCKED", "Blocked"],
+  ["COMPLETED", "Completed"],
+  ["FAILED", "Failed"],
+  ["CANCELLED", "Cancelled"],
+];
+const TONE: Record<string, string> = {
+  COMPLETED: "#2f6b3a",
+  FAILED: "#a3261b",
+  WAITING_APPROVAL: "#9a5d00",
+  RUNNING: "#1f4f8a",
+  BLOCKED: "#8a3b12",
+};
 
 function MissionList() {
   const deck = useDeck();
+  const { lite } = usePerf();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
   const q = useDebounced(query.trim(), 300);
   const params = `${q ? `&query=${encodeURIComponent(q)}` : ""}${role ? `&role_id=${role}` : ""}${status ? `&status=${status}` : ""}`;
   const { data, error, loading } = useApi(() => api.missions(params), [params], 10_000);
+  const filtered = Boolean(q || role || status);
   return (
     <div>
-      <ScreenTitle kicker="Flight log" title="Missions" />
-      <div className="mb-5 grid gap-3 md:grid-cols-[1fr_12rem_12rem]">
-        <input className={inputClass} placeholder="Search goals…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search missions" />
-        <select className={inputClass} value={role} onChange={(e) => setRole(e.target.value)} aria-label="Filter by role">
-          <option value="" className="bg-void">All roles</option>
+      <section className="wf-hero" data-still={lite || undefined}>
+        <header className="wf-mast">
+          <Compass className="wf-compass" />
+          <h1 className="wf-word wf-serif">missions</h1>
+          <p className="wf-tag">The scenic route from goal to done. Plan, run and review every mission, stop by stop.</p>
+          <ul className="wf-nav" aria-label="Filter by status">
+            {STOPS.map(([value, label]) => (
+              <li key={value}>
+                <button type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="wf-small">
+            © {new Date().getFullYear()} AgentOS · {data ? `${data.length}${data.length === 100 ? "+" : ""} ${filtered ? "matching" : "on the road"}` : "loading the log"}
+          </p>
+        </header>
+        <div className="wf-coach">
+          <div className="wf-bob">
+            <Coach />
+          </div>
+        </div>
+        <Bridge />
+      </section>
+      <div className="wf-tools">
+        <input placeholder="Search goals…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search missions" />
+        <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Filter by role">
+          <option value="">All roles</option>
           {deck.roles.map((r) => (
-            <option key={r.id} value={r.id} className="bg-void">
+            <option key={r.id} value={r.id}>
               {r.name}
-            </option>
-          ))}
-        </select>
-        <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
-          {STATUSES.map((s) => (
-            <option key={s} value={s} className="bg-void">
-              {s ? s.replaceAll("_", " ").toLowerCase() : "Any status"}
             </option>
           ))}
         </select>
       </div>
       <ErrorBox error={error} />
-      {!loading && data?.length === 0 && <Empty>No missions match. Launch one from Command or Roles.</Empty>}
+      {!loading && data?.length === 0 && <div className="wf-empty">No missions match. Launch one from Command or Roles.</div>}
       <div className="grid gap-3">
         {data?.map((m, i) => {
           const done = m.tasks.filter((t) => t.status === "COMPLETED").length;
@@ -53,28 +93,29 @@ function MissionList() {
             <motion.button
               key={m.id}
               type="button"
-              initial={{ opacity: 0, y: 12 }}
+              initial={lite ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(i * 0.03, 0.4) }}
-              whileHover={{ x: 4 }}
               onClick={() => go("missions", m.id)}
-              className="glass flex items-center gap-4 rounded-2xl px-5 py-4 text-left"
+              className="wf-row"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-void" style={{ background: look.color }}>
-                {look.glyph}
-              </span>
+              <span className="wf-seal">{look.glyph}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-white">{m.goal}</span>
-                <span className="mt-1 flex items-center gap-2">
-                  <span className="h-1 w-40 overflow-hidden rounded-full bg-white/10">
-                    <span className="block h-full rounded-full bg-cyan" style={{ width: `${(done / Math.max(1, m.tasks.length)) * 100}%` }} />
+                <span className="wf-goal wf-serif">{m.goal}</span>
+                <span className="wf-route">
+                  <span className="wf-stops" aria-label={`${done} of ${m.tasks.length} tasks done`}>
+                    {m.tasks.map((t) => (
+                      <i key={t.id} data-done={t.status === "COMPLETED" || undefined} />
+                    ))}
                   </span>
-                  <Mono>
-                    {done}/{m.tasks.length} tasks · {m.role_id} · {timeAgo(m.updated_at)}
-                  </Mono>
+                  <span className="wf-meta">
+                    {done}/{m.tasks.length} · {m.role_id} · {timeAgo(m.updated_at)}
+                  </span>
                 </span>
               </span>
-              <StatusPill status={m.status} />
+              <span className="wf-status" style={{ ["--tone" as string]: TONE[m.status] ?? "#1f3427" }}>
+                {m.status.replaceAll("_", " ").toLowerCase()}
+              </span>
             </motion.button>
           );
         })}

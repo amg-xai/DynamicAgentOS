@@ -1,0 +1,336 @@
+/* Missions: an engraving on pale paper. A centred masthead, a stone viaduct and a coach
+   crossing it; the mission log below in the same ink and paper. */
+.wf-hero {
+  --ink: #1f3427;
+  --paper: #e9ede2;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: clamp(580px, 78vh, 740px);
+  border-radius: 1.6rem;
+  color: var(--ink);
+  background:
+    radial-gradient(70% 60% at 50% 30%, #f1f4ec 0%, transparent 70%),
+    radial-gradient(120% 90% at 50% 110%, #dfe5d6 0%, transparent 60%),
+    var(--paper);
+  box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.7);
+}
+.wf-serif {
+  font-family:
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia,
+    serif;
+}
+.wf-mast {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: clamp(1.6rem, 4vh, 2.6rem) 1.2rem 0;
+  text-align: center;
+}
+.wf-compass {
+  width: 2.6rem;
+  height: 2.6rem;
+  animation: wf-needle 14s ease-in-out infinite alternate;
+}
+@keyframes wf-needle {
+  from {
+    rotate: -8deg;
+  }
+  to {
+    rotate: 8deg;
+  }
+}
+.wf-word {
+  margin: 0.3rem 0 0;
+  font-size: clamp(2.4rem, 4.6vw, 3.6rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.wf-tag {
+  margin: 0.8rem 0 0;
+  max-width: 34rem;
+  font-size: 0.92rem;
+  color: rgb(31 52 39 / 0.85);
+}
+.wf-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 0;
+  margin-top: 1.3rem;
+  padding: 0;
+  list-style: none;
+}
+.wf-nav li {
+  display: flex;
+  align-items: center;
+}
+.wf-nav li + li::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  margin: 0 0.85rem;
+  border-radius: 999px;
+  background: var(--ink);
+}
+.wf-nav button {
+  position: relative;
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+.wf-nav button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transition: transform 0.25s;
+}
+.wf-nav button:hover::after,
+.wf-nav button[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+.wf-nav button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.wf-nav button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.wf-small {
+  margin-top: 1rem;
+  font-size: 0.68rem;
+  color: rgb(31 52 39 / 0.65);
+}
+
+.wf-bridge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 100%;
+}
+.wf-coach {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(250px - 30px);
+  left: -40%;
+  width: clamp(280px, 34vw, 470px);
+  animation: wf-ride 13s linear infinite;
+}
+.wf-coach-svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.wf-bob {
+  animation: wf-bob 0.36s ease-in-out infinite alternate;
+}
+@keyframes wf-ride {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 105%;
+  }
+}
+@keyframes wf-bob {
+  to {
+    translate: 0 -2px;
+  }
+}
+.wf-leg {
+  animation: wf-leg 0.5s ease-in-out infinite alternate;
+}
+@keyframes wf-leg {
+  from {
+    rotate: -28deg;
+  }
+  to {
+    rotate: 30deg;
+  }
+}
+.wf-gallop {
+  animation: wf-gallop 0.5s ease-in-out infinite alternate;
+  transform-origin: 60px 50px;
+}
+@keyframes wf-gallop {
+  from {
+    rotate: -3deg;
+    translate: 0 1px;
+  }
+  to {
+    rotate: 4deg;
+    translate: 0 -3px;
+  }
+}
+.wf-wheel {
+  animation: wf-turn 0.9s linear infinite;
+}
+@keyframes wf-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* The log: search and role on paper, then one ledger line per mission. */
+.wf-tools {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.5rem 0 1rem;
+}
+@media (min-width: 768px) {
+  .wf-tools {
+    grid-template-columns: 1fr 14rem;
+  }
+}
+.wf-tools input,
+.wf-tools select {
+  width: 100%;
+  border-radius: 999px;
+  padding: 0.6rem 1.1rem;
+  font-size: 0.88rem;
+  color: #1f3427;
+  background: #e9ede2;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgb(31 52 39 / 0.25);
+}
+.wf-tools input::placeholder {
+  color: rgb(31 52 39 / 0.55);
+}
+.wf-tools input:focus-visible,
+.wf-tools select:focus-visible {
+  box-shadow: inset 0 0 0 2px #1f3427;
+}
+.wf-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  border-radius: 1.1rem;
+  padding: 1rem 1.2rem;
+  text-align: left;
+  color: #1f3427;
+  background: #e9ede2;
+  box-shadow: 0 20px 36px -28px rgb(0 0 0 / 0.75);
+  transition:
+    transform 0.25s,
+    background 0.25s;
+}
+.wf-row:hover {
+  transform: translateX(4px);
+  background: #f1f4ec;
+}
+.wf-row:focus-visible {
+  outline: 2px solid #e9ede2;
+  outline-offset: 3px;
+}
+.wf-seal {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: none;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #e9ede2;
+  background: #1f3427;
+  box-shadow:
+    0 0 0 3px #e9ede2,
+    0 0 0 4px #1f3427;
+}
+.wf-goal {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.02rem;
+}
+/* The route: one stop per task, filled once it is done. */
+.wf-route {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+.wf-stops {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  width: min(14rem, 40vw);
+}
+.wf-stops::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed rgb(31 52 39 / 0.45);
+}
+.wf-stops i {
+  position: relative;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: #e9ede2;
+  box-shadow: inset 0 0 0 1.5px #1f3427;
+}
+.wf-stops i[data-done] {
+  background: #1f3427;
+}
+.wf-meta {
+  font: 0.7rem var(--font-mono);
+  color: rgb(31 52 39 / 0.65);
+}
+.wf-status {
+  flex: none;
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tone);
+  box-shadow: inset 0 0 0 1.5px var(--tone);
+}
+.wf-empty {
+  border-radius: 1.1rem;
+  padding: 2rem;
+  text-align: center;
+  color: rgb(233 237 226 / 0.75);
+  box-shadow: inset 0 0 0 1px rgb(233 237 226 / 0.2);
+}
+
+@media (max-width: 700px) {
+  .wf-coach {
+    width: 72vw;
+    animation-duration: 8s;
+  }
+  .wf-status {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-hero *,
+  .wf-row {
+    animation: none !important;
+    transition: none !important;
+  }
+  .wf-coach {
+    left: 30%;
+  }
+}
+.wf-hero[data-still] * {
+  animation: none !important;
+}
+.wf-hero[data-still] .wf-coach {
+  left: 30%;
+}

@@ -6,6 +6,11 @@ Netlify functions) cannot run it. Use a host that runs a Docker container with a
 volume: Railway, Render, Fly.io, or any VPS.
 
 On a server AgentOS always runs in **server mode**: nothing is served until you sign in.
+(Sign-in is on for local runs too; see *Sign in and Accounts* in docs/mission-control.md.)
+On a server the password must come from `AGENTOS_ADMIN_PASSWORD`; it cannot be created from
+the web page. "Continue with Google" needs a Google *web* client with
+`https://<your address>/login/google/callback` registered, then
+`AGENTOS_GOOGLE_LOGIN_ON_SERVER=1`; without it, use the password.
 
 ## 1. Settings on the host (never commit these)
 

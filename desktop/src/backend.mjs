@@ -40,10 +40,12 @@ export function assertPortFree(port) {
   });
 }
 
-export async function readStatus(origin) {
+export async function readStatus(origin, session) {
+  // The session code is this launch's sign-in: the backend lets its owner app in with it.
   const response = await fetch(`${origin}/status`, {
     signal: AbortSignal.timeout(1000),
     redirect: 'error',
+    headers: session ? { 'X-AgentOS-Desktop': session } : {},
   });
   if (!response.ok) throw new Error('Backend status is unavailable.');
   return response.json();
@@ -158,7 +160,7 @@ export class OwnedBackend {
           );
         let status;
         try {
-          status = await this.request(this.origin);
+          status = await this.request(this.origin, this.session);
         } catch {
           /* Server may still be starting. */
         }
@@ -189,7 +191,7 @@ export class OwnedBackend {
   }
 
   async status() {
-    const status = await this.request(this.origin);
+    const status = await this.request(this.origin, this.session);
     if (status.desktop_session !== this.session || this.exited)
       throw new Error('Owned backend is unavailable.');
     return status;

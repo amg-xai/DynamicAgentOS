@@ -242,3 +242,23 @@ Google Calendar; every drafted reply sent in its thread, and meetings from email
 Holding to approve approves the result and those actions together; the card sends back the
 plan's digest, so a changed plan is refused. Replies to newsletters, alerts and no-reply
 senders are never sent, nothing is booked or paid, and each action runs once.
+
+## Sign in and Accounts
+
+AgentOS asks its owner to sign in, on your PC as well as on a server.
+
+- **First visit on your PC:** create a password (12+ characters) on the sign-in page. Only
+  this computer can do that, and only once; delete `.agentos/auth.json` to start over.
+- **Continue with Google:** lets in only the Google account AgentOS already uses for mail and
+  calendar. It uses the same Google app, so nothing changes in Google Cloud for your PC.
+- Sessions last 7 days. Five wrong passwords lock sign-in for ten minutes. **Sign out** is on
+  the Accounts screen.
+- The desktop app signs its own window in with the private code it starts the backend with.
+- The offline demo has no sign-in; `AGENTOS_LOGIN=0` turns it off for a local run.
+
+**Accounts** (`g u`) lists every account AgentOS uses and whose it is: Google (mail and
+calendar), the AI model and its request allowance, OpenRouter, Firecrawl credits,
+ElevenLabs, Telegram, the cart bot's Amazon and Blinkit sign-in, the event webhook, GitHub
+and hosting. Anything that needs you is listed first with what to do. It only reads; keys
+are never shown. Results are cached for ten minutes; **Check again** asks every service now.
+

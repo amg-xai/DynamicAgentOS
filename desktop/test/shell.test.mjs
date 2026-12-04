@@ -82,7 +82,13 @@ function fixture({
   const session = {
     fromPartition(name, options) {
       calls.push({ name, options });
-      return {};
+      return {
+        cookies: {
+          async set(cookie) {
+            calls.push({ cookie });
+          },
+        },
+      };
     },
   };
   const shell = installShell({
@@ -109,6 +115,16 @@ test('startup secures one ephemeral window before navigation; second instance fo
   const { shell, app, calls } = fixture();
   await shell.started;
   assert.ok(calls.indexOf('secured') < calls.indexOf('http://127.0.0.1:8767/app/control/'));
+  // The window signs in to its own backend with the launch's session code, before loading.
+  const signIn = calls.findIndex((call) => call?.cookie);
+  assert.deepEqual(calls[signIn].cookie, {
+    url: 'http://127.0.0.1:8767',
+    name: 'agentos_desktop',
+    value: 'owned',
+    httpOnly: true,
+    sameSite: 'strict',
+  });
+  assert.ok(signIn < calls.indexOf('http://127.0.0.1:8767/app/control/'));
   assert.deepEqual(
     calls.find((call) => call?.name),
     { name: 'agentos-owned', options: { cache: false } },

@@ -51,6 +51,7 @@ from agentos.adapters.sqlite import SQLiteMissionRepository
 from agentos.adapters.student import STUDENT_DEMO_GOAL, StudentDemoGenerator, StudentExecutor
 from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
+from agentos.api.accounts import AccountsService, accounts_router
 from agentos.api.assistant import assistant_router
 from agentos.api.autonomy import autonomy_router, client_actor
 from agentos.api.calendar import CALENDAR_ROLE_ID, calendar_router
@@ -61,7 +62,7 @@ from agentos.api.followups import FollowUpRunner, followups_router
 from agentos.api.food import food_router
 from agentos.api.home import HomeLauncher, home_router
 from agentos.api.home import allowlist as home_allowlist
-from agentos.api.login import Auth, install_login, public_origin
+from agentos.api.login import Auth, GoogleLogin, install_login, login_enabled, public_origin
 from agentos.api.mail import MailLauncher, mail_router
 from agentos.api.phone import PhoneBridge, PhoneState, bot_token, phone_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
@@ -110,6 +111,7 @@ from agentos.domain.workspace import (
     WorkspaceSettings,
 )
 from agentos.integrations.catalog import PRICE_HISTORY, Integrations
+from agentos.integrations.google_identity import linked_google_account
 from agentos.services.approvals import ApprovalService
 from agentos.services.budgets import BudgetGuard
 from agentos.services.creator import creator_mission, has_sources
@@ -1636,9 +1638,32 @@ def create_app(
     if assets.is_dir():
         app.mount("/app", StaticFiles(directory=assets, html=True), name="mission-control")
 
-    if origin_public is not None:
+    login_on = login_enabled(origin_public, demo=demo_root is not None)
+    auth = Auth(repository.path.parent / "auth.json") if login_on else None
+    app.include_router(
+        accounts_router(
+            service=AccountsService(
+                root=demo_root or Path.cwd(),
+                data_dir=repository.path.parent,
+                auth=auth,
+                login_on=login_on,
+                phone_state=phone_state,
+            ),
+            role=role,
+        )
+    )
+    if auth is not None:
         # Added last, so it runs first: nothing is served before you sign in.
-        install_login(app, Auth(repository.path.parent / "auth.json"))
+        async def linked_owner() -> str | None:
+            return (await linked_google_account()).email
+
+        install_login(
+            app,
+            auth,
+            google=GoogleLogin(owner_lookup=linked_owner),
+            desktop_session=desktop_session,
+            server=origin_public is not None,
+        )
     return app
 
 

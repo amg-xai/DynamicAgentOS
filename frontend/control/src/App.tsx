@@ -21,6 +21,7 @@ const Missions = lazy(() => import("@/screens/Missions"));
 const Approvals = lazy(() => import("@/screens/Approvals"));
 const Autopilot = lazy(() => import("@/screens/Autopilot"));
 const Integrations = lazy(() => import("@/screens/Integrations"));
+const Accounts = lazy(() => import("@/screens/Accounts"));
 const Memory = lazy(() => import("@/screens/Memory"));
 const Help = lazy(() => import("@/screens/Help"));
 const AssistantPanel = lazy(() => import("@/assistant/Panel"));
@@ -41,6 +42,7 @@ const NAV = [
   { id: "approvals", label: "Approvals", key: "a", d: "M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4ZM8.5 12l2.5 2.5L16 9.5" },
   { id: "autopilot", label: "Autopilot", key: "p", d: "M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1M12 8l3 4-3 4-3-4 3-4Z" },
   { id: "integrations", label: "Integrations", key: "i", d: "M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5" },
+  { id: "accounts", label: "Accounts", key: "u", d: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM4 21a8 8 0 0 1 16 0M19 4l1.5 1.5L23 3" },
   { id: "memory", label: "Memory", key: "y", d: "M4 6c0-2 3.6-3 8-3s8 1 8 3-3.6 3-8 3-8-1-8-3ZM4 6v6c0 2 3.6 3 8 3s8-1 8-3V6M4 12v6c0 2 3.6 3 8 3s8-1 8-3v-6" },
   { id: "help", label: "Help & FAQ", key: "h", d: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" },
 ];
@@ -280,6 +282,8 @@ function Shell() {
         return <Autopilot />;
       case "integrations":
         return <Integrations />;
+      case "accounts":
+        return <Accounts />;
       case "memory":
         return <Memory />;
       case "help":

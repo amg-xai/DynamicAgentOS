@@ -247,6 +247,7 @@ export interface Site {
 
 export interface SystemStatus {
   user_role: "viewer" | "operator" | "admin";
+  desktop_session?: string | null; // set when the desktop app started this backend
   repository_url?: string | null; // the workspace repository on GitHub, if it has a GitHub remote
   active_runs: number;
   workflows: {
@@ -255,6 +256,22 @@ export interface SystemStatus {
     ready: boolean;
     reason: string | null;
   }[];
+}
+
+export interface AccountInfo {
+  id: string;
+  name: string;
+  used_for: string;
+  identity: string | null; // whose account it is: an address, a plan, a repository
+  status: "ok" | "attention" | "off" | "info";
+  detail: string;
+  fix: string | null;
+}
+
+export interface AccountsReport {
+  checked_at: string;
+  accounts: AccountInfo[];
+  needs_you: number;
 }
 
 // ------------------------------------------------------------------ calls
@@ -306,6 +323,8 @@ export interface AgentInfo {
 
 export const api = {
   status: () => get<SystemStatus>("/status"),
+  accounts: () => get<AccountsReport>("/accounts"),
+  refreshAccounts: () => post<AccountsReport>("/accounts/refresh", {}),
   agents: () => get<AgentInfo[]>("/agents"),
   progress: (id: string) => get<MissionProgress>(`/missions/${id}/progress`),
   roles: () => get<Role[]>("/roles"),

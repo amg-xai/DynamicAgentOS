@@ -50,7 +50,7 @@ def test_the_password_is_stored_only_as_a_hash(server: TestClient, demo_root: Pa
     assert PASSWORD not in stored and '"password"' in stored
 
 
-def test_local_mode_has_no_sign_in(demo_root: Path) -> None:
+def test_the_offline_demo_has_no_sign_in(demo_root: Path) -> None:
     api = TestClient(create_app(demo_root=demo_root))
     assert api.get("/missions").status_code == 200
     other = TestClient(create_app(demo_root=demo_root), base_url=ORIGIN)

@@ -108,6 +108,14 @@ export function installShell({
       window.webContents.on('render-process-gone', () => {
         void close();
       });
+      // Signs this window in to the backend it launched (sign-in is required otherwise).
+      await isolated.cookies.set({
+        url: backend.origin,
+        name: 'agentos_desktop',
+        value: backend.session,
+        httpOnly: true,
+        sameSite: 'strict',
+      });
       await window.loadURL(`${backend.origin}/app/control/`);
       if (!quitting) window.show();
     } catch {

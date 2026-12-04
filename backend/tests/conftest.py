@@ -19,11 +19,14 @@ SECRET_PREFIXES = (
     "SERPAPI_",
     "AMADEUS_",
     "OPENROUTER_",
+    "ELEVENLABS_",
 )
 
 
 @pytest.fixture(autouse=True)
 def _isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Sign-in is tested on its own (tests/test_login.py); other tests talk to the API directly.
+    monkeypatch.setenv("AGENTOS_LOGIN", "0")
     # Some legacy modules call load_dotenv() on import; tests must never see a developer's
     # real credentials or live integration modes (opt-in live tests set them explicitly).
     live_test = os.environ.get("AGENTOS_LIVE_GOOGLE_TEST") == "1"

@@ -32,6 +32,8 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
+from agentos.api.login_page import render as render_page
+
 COOKIE = "agentos_session"
 DESKTOP_COOKIE = "agentos_desktop"
 DESKTOP_HEADER = "x-agentos-desktop"
@@ -257,41 +259,6 @@ class GoogleLogin:
         return str(claims["email"]).lower()
 
 
-_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · AgentOS</title>
-<style>
-*{{box-sizing:border-box}}
-body{{margin:0;min-height:100vh;display:grid;place-items:center;color:#e2e8f0;
-font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
-background:radial-gradient(1200px 600px at 15% -10%,#0e7490 0%,transparent 55%),
-radial-gradient(900px 500px at 110% 110%,#6d28d9 0%,transparent 55%),#05060d}}
-main{{width:min(400px,92vw);padding:34px 30px;border-radius:22px;background:rgba(15,18,34,.82);
-border:1px solid rgba(148,163,184,.18);box-shadow:0 30px 80px -30px #22d3ee;
-backdrop-filter:blur(14px)}}
-.brand{{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em}}
-.dot{{width:12px;height:12px;border-radius:50%;background:#22d3ee;box-shadow:0 0 18px #22d3ee}}
-h1{{margin:22px 0 6px;font-size:24px}}
-.sub{{margin:0 0 22px;color:#94a3b8;font-size:14px;line-height:1.5}}
-label{{display:block;font-size:13px;color:#94a3b8;margin:14px 0 6px}}
-input{{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #334155;background:#020617;
-color:#e2e8f0;font-size:16px}}input:focus{{outline:2px solid #22d3ee;border-color:transparent}}
-button,.google{{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;
-padding:12px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}}
-button{{margin-top:18px;border:0;background:#22d3ee;color:#020617}}
-.google{{background:#fff;color:#1f2937;border:0}}
-.or{{display:flex;align-items:center;gap:12px;color:#64748b;font-size:12px;margin:20px 0 4px}}
-.or:before,.or:after{{content:"";flex:1;height:1px;background:#1e293b}}
-.msg{{padding:10px 12px;border-radius:10px;font-size:14px;margin:0 0 14px}}
-.err{{background:rgba(248,113,113,.12);color:#fca5a5}}
-.info{{background:rgba(34,211,238,.1);color:#a5f3fc}}
-.who{{margin-top:22px;font-size:12px;color:#64748b;line-height:1.5}}
-</style></head><body><main>
-<div class="brand"><span class="dot"></span>AgentOS</div>
-<h1>{title}</h1><p class="sub">{subtitle}</p>
-{message}{google}{form}
-<p class="who">{who}</p>
-</main></body></html>"""
-
 _G_PATHS = (
     (
         "#FFC107",
@@ -401,7 +368,7 @@ def install_login(
             if message
             else ""
         )
-        body = _PAGE.format(
+        body = render_page(
             title=title, subtitle=subtitle, message=note, google=button, form=form, who=who
         )
         return HTMLResponse(body, status_code=status, headers={"Cache-Control": "no-store"})

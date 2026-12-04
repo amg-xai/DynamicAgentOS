@@ -1,0 +1,288 @@
+/* FAQ record crate: questions as sleeves on a shelf; the picked one slides its disc out
+   and its answer shows under the big title. Own colours, so dark and light themes match. */
+.crate {
+  --cobalt: #2440c4;
+  --cobalt2: #1a2f99;
+  --c-ink: #15192a;
+  --c-soft: #4b5262;
+  --c-line: rgb(21 25 42 / 0.16);
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: #f1ead9;
+  color: var(--c-ink);
+  padding: clamp(1.25rem, 3vw, 2.25rem) 0 clamp(1.5rem, 3vw, 2.5rem)
+    clamp(1.25rem, 3vw, 2.25rem);
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.6);
+}
+.crate-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.4rem;
+  padding-right: clamp(1.25rem, 3vw, 2.25rem);
+  font: 0.66rem var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.crate-search {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--c-soft);
+  border-bottom: 1px solid var(--c-line);
+  padding: 0.3rem 0;
+  min-width: 11rem;
+}
+.crate-search input {
+  all: unset;
+  width: 100%;
+  font: inherit;
+  letter-spacing: 0.08em;
+  color: var(--c-ink);
+}
+.crate-search input::placeholder {
+  color: var(--c-soft);
+  opacity: 0.8;
+}
+.crate-tab {
+  position: relative;
+  padding: 0.35rem 0;
+  color: var(--c-soft);
+  transition: color 0.2s;
+}
+.crate-tab sup {
+  margin-left: 0.2em;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.crate-tab::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: var(--cobalt);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.crate-tab:hover {
+  color: var(--c-ink);
+}
+.crate-tab[aria-pressed="true"] {
+  color: var(--cobalt);
+}
+.crate-tab[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+.crate-tab:focus-visible,
+.crate-sleeve:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 4px;
+}
+
+/* The rack (sleeves + plank) scrolls sideways as one, so the scrollbar sits under the plank. */
+.crate-scroll {
+  overflow-x: auto;
+  padding: 2.6rem 0 0.9rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(21 25 42 / 0.25) transparent;
+}
+.crate-rack {
+  width: max-content;
+  min-width: 100%;
+}
+.crate-shelf {
+  --tilt: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 clamp(1.25rem, 3vw, 2.25rem) 0 clamp(0.5rem, 5vw, 4rem);
+  perspective: 1400px;
+}
+.crate-sleeve {
+  --w: clamp(96px, 11vw, 160px);
+  position: relative;
+  flex: 0 0 var(--w);
+  width: var(--w);
+  aspect-ratio: 1 / 1.1;
+  margin-left: calc(var(--w) * -0.06);
+  transform-origin: 50% 100%;
+  transform: rotateY(calc(-16deg + var(--tilt) * 9deg));
+  transition:
+    transform 0.55s cubic-bezier(0.2, 0.75, 0.2, 1),
+    filter 0.35s;
+}
+.crate-sleeve:first-child {
+  margin-left: 0;
+}
+.crate-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 2px;
+  box-shadow:
+    inset 1px 0 0 rgb(255 255 255 / 0.25),
+    6px 0 14px -6px rgb(21 25 42 / 0.45),
+    0 18px 24px -18px rgb(21 25 42 / 0.55);
+}
+.crate-cover svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.crate-no {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.4rem;
+  font: 0.6rem var(--font-mono);
+  letter-spacing: 0.1em;
+  color: #f1ead9;
+  mix-blend-mode: difference;
+}
+.crate-disc {
+  position: absolute;
+  top: 5%;
+  left: 5%;
+  width: 90%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      #15192a 0 3%,
+      #dfff70 3.5% 17%,
+      #111 17.5% 19%,
+      transparent 19.5%
+    ),
+    repeating-radial-gradient(circle, #141414 0 1.6px, #262626 1.6px 3px);
+  box-shadow: 0 10px 18px -10px rgb(0 0 0 / 0.6);
+  transition: transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.crate-sleeve:hover,
+.crate-sleeve:focus-visible {
+  z-index: 3;
+  transform: translateY(-12px) rotateY(calc(-6deg + var(--tilt) * 4deg));
+}
+.crate-sleeve:hover .crate-disc,
+.crate-sleeve:focus-visible .crate-disc {
+  transform: translateX(26%) rotate(60deg);
+}
+.crate-sleeve[aria-pressed="true"] {
+  z-index: 4;
+  transform: translateY(-22px) rotateY(0deg);
+}
+.crate-sleeve[aria-pressed="true"] .crate-disc {
+  transform: translateX(52%) rotate(160deg);
+}
+.crate-shelf.has-pick .crate-sleeve:not([aria-pressed="true"]):not(:hover) {
+  filter: saturate(0.55) brightness(0.96);
+}
+
+.crate-plank {
+  height: 18px;
+  margin-left: clamp(0rem, 3vw, 2.5rem);
+  background: linear-gradient(
+    to bottom,
+    #3755e0 0 22%,
+    var(--cobalt) 22% 70%,
+    var(--cobalt2)
+  );
+  box-shadow: 0 34px 40px -26px rgb(21 25 42 / 0.55);
+}
+
+.crate-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(1.25rem, 4vw, 3.5rem);
+  align-items: end;
+  margin-top: clamp(2rem, 4vw, 3.25rem);
+  padding-right: clamp(1.25rem, 3vw, 2.25rem);
+}
+.crate-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 6vw, 5.6rem);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  color: var(--c-ink);
+}
+.crate-readout {
+  max-width: 32rem;
+  min-height: 8.5rem;
+  padding-bottom: 0.4rem;
+}
+.crate-kicker {
+  margin: 0 0 0.6rem;
+  font: 0.64rem var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cobalt);
+}
+.crate-q {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--c-ink);
+}
+.crate-a {
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--c-soft);
+}
+.crate-a p {
+  margin: 0;
+}
+.crate-a code {
+  border-radius: 4px;
+  background: rgb(21 25 42 / 0.07);
+  padding: 0.1em 0.35em;
+  font: 0.85em var(--font-mono);
+  color: var(--c-ink);
+}
+.crate-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin-top: 0.85rem;
+  font-size: 0.8rem;
+}
+.crate-links button {
+  color: var(--cobalt);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.crate-readout > * {
+  animation: crate-in 0.3s ease both;
+}
+@keyframes crate-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (max-width: 760px) {
+  .crate-foot {
+    grid-template-columns: 1fr;
+  }
+  .crate-readout {
+    min-height: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crate-sleeve,
+  .crate-disc,
+  .crate-tab::after {
+    transition: none;
+  }
+  .crate-readout > * {
+    animation: none;
+  }
+}

@@ -1,0 +1,741 @@
+/* Live: a graphic-novel page. A brushed night sky with a tall serif title, a cloud with an
+   ember rim that rises to wipe the page white, a lantern-bearer walking through speed lines,
+   boxed captions, inset panels for the stats and missions, and inked panels for every agent. */
+.cm-screen {
+  --ink: #15110e;
+  --ink-soft: rgb(21 17 14 / 0.6);
+  --paper: #fbfaf7;
+  --ember: #e2581c;
+  --ember-hot: #ff6a1f;
+  --display:
+    "Bodoni MT", "Bodoni 72", Didot, "Didot LT STD", "Times New Roman", serif;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+  border-radius: 1.4rem;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.6);
+}
+
+/* Captions: white boxes, a hairline of ink, small capitals. */
+.cm-caption {
+  display: inline-block;
+  max-width: 26rem;
+  border: 1.5px solid var(--ink);
+  padding: 0.55rem 0.8rem;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--paper);
+}
+.cm-caption[data-dark] {
+  border-color: var(--paper);
+  color: var(--paper);
+  background: var(--ink);
+}
+.cm-caption[data-alert] {
+  border-color: var(--ember);
+  color: #8a2f0e;
+  background: #fff1e8;
+}
+
+/* Hero: night sky, title, rising cloud. */
+.cm-hero {
+  position: relative;
+  min-height: clamp(560px, 86vh, 760px);
+  color: #f4efe6;
+  background: #0e0c0b;
+}
+.cm-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cm-brush {
+  animation: cm-brush 30s ease-in-out infinite alternate;
+}
+@keyframes cm-brush {
+  to {
+    transform: translateX(-60px);
+  }
+}
+.cm-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(1rem, 2.4vw, 1.5rem) clamp(1.2rem, 3vw, 2.4rem);
+}
+.cm-mast {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+}
+.cm-mast svg {
+  width: 2rem;
+  height: 2rem;
+}
+.cm-mast b {
+  display: block;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.cm-tabs {
+  display: flex;
+  border: 1px solid rgb(244 239 230 / 0.55);
+}
+.cm-tabs button {
+  padding: 0.38rem 0.85rem;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #f4efe6;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.cm-tabs button + button {
+  border-left: 1px solid rgb(244 239 230 / 0.55);
+}
+.cm-tabs button:hover {
+  color: var(--ink);
+  background: #f4efe6;
+}
+.cm-title {
+  position: relative;
+  z-index: 2;
+  margin: clamp(3rem, 10vh, 6rem) auto 0;
+  text-align: center;
+}
+.cm-title small {
+  display: block;
+  font-family: var(--display);
+  font-size: clamp(1rem, 2vw, 1.4rem);
+  letter-spacing: 0.18em;
+}
+.cm-title h1 {
+  margin: 0.2rem 0 0;
+  font-family: var(--display);
+  font-size: clamp(3rem, 8.5vw, 6.6rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  transform: scaleY(1.18);
+}
+.cm-title h1 span {
+  display: inline-block;
+  white-space: pre;
+}
+.cm-title h1 i {
+  font-style: normal;
+  color: var(--ember-hot);
+}
+.cm-onair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 1.6rem;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgb(244 239 230 / 0.7);
+}
+.cm-onair i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #6b6660;
+}
+.cm-onair[data-on] i {
+  background: var(--ember-hot);
+  box-shadow: 0 0 10px var(--ember-hot);
+  animation: cm-blink 1.4s steps(2) infinite;
+}
+@keyframes cm-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.cm-plume {
+  position: absolute;
+  z-index: 2;
+  inset: auto -2% -1px;
+  height: clamp(220px, 46%, 360px);
+  pointer-events: none;
+}
+.cm-plume svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The white page. */
+.cm-page {
+  position: relative;
+  display: grid;
+  gap: clamp(2rem, 4vw, 3rem);
+  padding: clamp(0.5rem, 2vw, 1.5rem) clamp(1rem, 3vw, 2.4rem)
+    clamp(2rem, 4vw, 3rem);
+}
+.cm-page > * {
+  min-width: 0;
+}
+.cm-speed {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.55;
+}
+.cm-speed-run {
+  animation: cm-speed 7s linear infinite;
+}
+@keyframes cm-speed {
+  to {
+    transform: translateX(-1200px);
+  }
+}
+.cm-opening {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1.5rem;
+  align-items: end;
+}
+@media (min-width: 900px) {
+  .cm-opening {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+.cm-opening > * {
+  min-width: 0;
+}
+.cm-walk {
+  position: relative;
+  height: clamp(260px, 34vw, 380px);
+}
+.cm-walk .cm-caption {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+}
+.cm-walker {
+  position: absolute;
+  left: 30%;
+  bottom: 0;
+  height: 100%;
+  overflow: visible;
+}
+.cm-step {
+  animation: cm-step 1.1s ease-in-out infinite;
+}
+@keyframes cm-step {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.cm-hem {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: cm-hem 2.2s ease-in-out infinite alternate;
+}
+@keyframes cm-hem {
+  to {
+    transform: skewX(-3deg);
+  }
+}
+.cm-lantern {
+  transform-origin: 158px 198px;
+  animation: cm-swing 2.2s ease-in-out infinite alternate;
+}
+@keyframes cm-swing {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+.cm-flame {
+  animation: cm-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes cm-flicker {
+  to {
+    opacity: 0.7;
+  }
+}
+.cm-lede {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+.cm-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  width: 100%;
+}
+@media (min-width: 640px) {
+  .cm-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.cm-stat {
+  position: relative;
+  border: 2px solid var(--ink);
+  padding: 0.6rem 0.7rem 0.5rem;
+  background: var(--paper);
+}
+.cm-stat small {
+  display: block;
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.cm-stat b {
+  display: block;
+  font-family: var(--display);
+  font-size: 2.2rem;
+  font-weight: 400;
+  line-height: 1.05;
+}
+.cm-stat[data-hot] {
+  border-color: var(--ember);
+  box-shadow: 4px 4px 0 var(--ember);
+}
+.cm-stat[data-hot] b {
+  color: var(--ember);
+}
+
+/* Section labels. */
+.cm-label {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.cm-label h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cm-label hr {
+  flex: 1;
+  min-width: 3rem;
+  margin: 0;
+  border: 0;
+  border-top: 1.5px solid var(--ink);
+}
+
+/* Missions in play: small inset panels. */
+.cm-insets {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.cm-inset {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: min(15rem, 100%);
+  max-width: 24rem;
+  flex: 1;
+  border: 2px solid var(--ink);
+  padding: 0.55rem 0.65rem;
+  background: var(--paper);
+}
+.cm-inset-swatch {
+  flex-shrink: 0;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1.5px solid var(--ink);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 3px,
+      rgb(0 0 0 / 0.25) 3px 4px
+    ),
+    var(--accent);
+}
+.cm-inset-goal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.cm-bar {
+  height: 5px;
+  margin-top: 0.3rem;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+}
+.cm-bar > div {
+  height: 100%;
+  background: var(--ember);
+}
+.cm-meta {
+  margin-top: 0.2rem;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* Inked buttons. */
+.cm-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1.5px solid var(--ink);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--ink);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.cm-btn:hover:not(:disabled) {
+  background: var(--ember);
+  border-color: var(--ember);
+}
+.cm-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.cm-btn-ghost {
+  color: var(--ink);
+  background: transparent;
+}
+.cm-btn-ghost:hover:not(:disabled) {
+  color: var(--paper);
+}
+
+/* The wall: agent panels and the black activity panel. */
+.cm-wall {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1.5rem;
+}
+@media (min-width: 1280px) {
+  .cm-wall {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+}
+.cm-wall > * {
+  min-width: 0;
+}
+.cm-panels {
+  display: grid;
+  align-content: start;
+  gap: 1.4rem;
+}
+@media (min-width: 768px) {
+  .cm-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1536px) {
+  .cm-panels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.cm-panels > * {
+  min-width: 0;
+}
+.cm-panel {
+  position: relative;
+  height: 100%;
+  border: 2.5px solid var(--ink);
+  padding: 1.7rem 1rem 1rem;
+  color: var(--ink);
+  background: var(--paper);
+}
+.cm-panel[data-queued] {
+  opacity: 0.6;
+}
+.cm-panel[data-spot] {
+  border-width: 3.5px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+.cm-panel-name {
+  position: absolute;
+  left: -2.5px;
+  top: -2.5px;
+  max-width: calc(100% - 7rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 2.5px solid var(--ink);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--paper);
+}
+/* The status as a speech balloon in the corner. */
+.cm-balloon {
+  position: absolute;
+  right: 0.6rem;
+  top: -0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 0.18rem 0.65rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #fff;
+}
+.cm-balloon::after {
+  content: "";
+  position: absolute;
+  left: 1.1rem;
+  bottom: -0.55rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  background: #fff;
+  transform: skewX(30deg) rotate(45deg) scale(0.75);
+}
+.cm-balloon i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--dot);
+}
+.cm-panel-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  background: var(--accent);
+}
+.cm-panel[data-working] .cm-panel-icon {
+  animation: cm-nudge 2.4s ease-in-out infinite;
+}
+@keyframes cm-nudge {
+  25% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+}
+.cm-panel-goal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--display);
+  font-size: 1.02rem;
+  font-style: italic;
+}
+.cm-panel-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.cm-steps {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.8rem 0 0;
+  padding: 0.6rem 0 0;
+  list-style: none;
+  border-top: 1px dashed rgb(21 17 14 / 0.3);
+}
+.cm-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.74rem;
+}
+.cm-steps li > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-step-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 1.5px solid var(--ink);
+}
+.cm-step-icon[data-failed] {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+.cm-verb {
+  color: var(--ink-soft);
+}
+.cm-chip {
+  flex-shrink: 0;
+  border: 1px solid var(--ink);
+  padding: 0 0.3rem;
+  font: 600 0.56rem var(--font-mono);
+  text-transform: uppercase;
+}
+.cm-chip[data-mode="live"] {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+.cm-result {
+  margin-top: 0.85rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.cm-panel .live-scan {
+  border: 2px solid var(--ink) !important;
+  border-radius: 0 !important;
+  background: #14110f !important;
+}
+/* The close-up: radiating lines behind the panel an agent is writing in right now. */
+.cm-spot-wrap {
+  position: relative;
+  height: 100%;
+}
+.cm-focus {
+  position: absolute;
+  inset: -14% -10%;
+  z-index: -1;
+  width: 120%;
+  height: 128%;
+  pointer-events: none;
+}
+.cm-black {
+  position: relative;
+  border: 2.5px solid var(--ink);
+  padding: 1.6rem 1rem 1rem;
+  color: #eee8de;
+  background: #14110f;
+}
+@media (min-width: 1280px) {
+  .cm-black {
+    position: sticky;
+    top: 6rem;
+  }
+}
+.cm-black .cm-panel-name {
+  color: var(--paper);
+  border-color: var(--paper);
+  background: var(--ember);
+}
+
+/* The last page: a close-up burst and "to be continued". */
+.cm-end {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  padding: 2rem 1rem 2.6rem;
+  overflow: hidden;
+  text-align: center;
+}
+.cm-end .cm-focus {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+.cm-end > div {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+}
+.cm-end b {
+  font-family: var(--display);
+  font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transform: scaleY(1.15);
+  background: var(--paper);
+  padding: 0 0.6rem;
+}
+
+.cm-screen :focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .cm-tabs {
+    display: none;
+  }
+  .cm-title h1 {
+    font-size: 2.6rem;
+  }
+  .cm-walker {
+    left: auto;
+    right: 4%;
+  }
+  .cm-walk .cm-caption {
+    max-width: 58%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-screen *,
+  .cm-screen {
+    animation: none !important;
+  }
+}
+.cm-screen[data-still] *,
+.cm-screen[data-still] {
+  animation: none !important;
+}

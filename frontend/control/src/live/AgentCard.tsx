@@ -2,11 +2,9 @@
 // tool icons), what its model is writing, and how its result landed.
 import { CheckCircle2, ExternalLink, Hand, Loader2, XCircle } from "lucide-react";
 import { motion } from "motion/react";
-import { useMemo } from "react";
 import type { AgentInfo } from "@/api";
 import ActivityIcon, { agentIcon } from "@/components/ActivityIcon";
-import ElectricBorder from "@/components/rb/ElectricBorder";
-import SpotlightCard from "@/components/rb/SpotlightCard";
+import { FocusLines } from "@/components/Comic";
 import { duration } from "@/deck/time";
 import { go } from "@/lib/router";
 import { lookOf } from "@/roles";
@@ -45,60 +43,58 @@ export default function AgentCard({ run, agent, now, spotlight }: { run: AgentRu
   const elapsed = run.startedAt ? ((run.finishedAt ?? (working ? now : run.startedAt)) - run.startedAt) / 1000 : null;
   const icon = run.steps.at(-1)?.icon ?? agentIcon(run.agentId);
   const steps = run.steps.slice(-4);
-  const landed = useMemo(() => run.status === "COMPLETED" || run.status === "WAITING_APPROVAL", [run.status]);
 
   const body = (
-    <SpotlightCard
-      spotlightColor={`${accent}55`}
-      className={`h-full rounded-2xl border border-white/10 bg-panel/85 p-4 ${working ? "live-beam" : ""} ${landed ? "live-landed" : ""} ${queued ? "opacity-55" : ""}`}
-      style={{ ["--beam" as string]: accent }}
+    <article
+      className="cm-panel"
+      data-working={working || undefined}
+      data-queued={queued || undefined}
+      data-spot={spotlight || undefined}
+      style={{ ["--accent" as string]: accent }}
     >
+      <div className="cm-panel-name" title={agent?.name ?? run.agentId}>
+        {agent?.name ?? run.agentId}
+      </div>
+      <span className="cm-balloon" style={{ ["--dot" as string]: status.color }}>
+        {working ? <Loader2 size={11} className="animate-spin" /> : <i />}
+        {status.label}
+      </span>
+
       <div className="flex items-start gap-3">
-        <motion.div
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white"
-          style={{ background: `linear-gradient(135deg, ${accent}, ${accent}55)`, boxShadow: working ? `0 0 22px -4px ${accent}` : undefined }}
-          animate={working ? { rotate: [0, -6, 6, 0] } : { rotate: 0 }}
-          transition={working ? { duration: 2.4, repeat: Infinity, ease: "easeInOut" } : undefined}
-        >
+        <div className="cm-panel-icon">
           <ActivityIcon name={icon} size={18} />
-        </motion.div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate text-sm font-semibold text-white" title={agent?.name ?? run.agentId}>
-              {agent?.name ?? run.agentId}
-            </h3>
-          </div>
-          <p className="truncate font-mono text-[10px] text-slate-500" title={run.mission.goal}>
-            {run.task.title} · {run.mission.goal}
-          </p>
         </div>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ color: status.color, background: `${status.color}1a` }}>
-          {working ? <Loader2 size={11} className="animate-spin" /> : <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.color }} />}
-          {status.label}
-        </span>
+        <div className="min-w-0 flex-1">
+          <div className="cm-panel-goal" title={run.mission.goal}>
+            {run.mission.goal}
+          </div>
+          <div className="cm-panel-task" title={run.task.title}>
+            {run.task.title}
+          </div>
+        </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-500">
+      <div className="cm-meta mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
         {elapsed !== null && <span>{working ? "running" : "took"} {duration(Math.max(0, elapsed))}</span>}
         {run.toolCalls > 0 && <span>{run.toolCalls} tool call{run.toolCalls === 1 ? "" : "s"}</span>}
         {run.text && <span>{run.text.text.length.toLocaleString()} chars written</span>}
       </div>
 
       {steps.length > 0 && (
-        <ol className="mt-3 space-y-1">
+        <ol className="cm-steps">
           {steps.map((s) => (
-            <motion.li key={s.seq} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-2 text-[11px]">
-              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md ${s.failed ? "bg-rose-500/20 text-rose-300" : "bg-white/5 text-slate-300"}`}>
+            <motion.li key={s.seq} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
+              <span className="cm-step-icon" data-failed={s.failed || undefined}>
                 <ActivityIcon name={s.icon} size={12} />
               </span>
-              <span className="min-w-0 flex-1 truncate text-slate-300" title={s.subject}>
-                <span className="text-slate-500">{VERB[s.verb] ?? s.verb}</span> {s.subject}
-                {s.count != null ? <span className="text-slate-500"> · {s.count}</span> : null}
+              <span title={s.subject}>
+                <span className="cm-verb">{VERB[s.verb] ?? s.verb}</span> {s.subject}
+                {s.count != null ? <span className="cm-verb"> · {s.count}</span> : null}
               </span>
-              {s.site && <span className="shrink-0 rounded bg-white/5 px-1.5 font-mono text-[9px] uppercase text-slate-400">{s.site}</span>}
-              {s.mode && <span className={`shrink-0 font-mono text-[9px] uppercase ${s.mode === "live" ? "text-rose-300" : s.mode === "free" ? "text-cyan-300" : "text-slate-600"}`}>{s.mode}</span>}
+              {s.site && <span className="cm-chip">{s.site}</span>}
+              {s.mode && <span className="cm-chip" data-mode={s.mode}>{s.mode}</span>}
               {s.url && (
-                <a href={s.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-slate-500 hover:text-white" aria-label={`Open ${s.subject} on ${s.site ?? "the site"}`}>
+                <a href={s.url} target="_blank" rel="noopener noreferrer" className="shrink-0 hover:text-[#e2581c]" aria-label={`Open ${s.subject} on ${s.site ?? "the site"}`}>
                   <ExternalLink size={11} />
                 </a>
               )}
@@ -108,38 +104,39 @@ export default function AgentCard({ run, agent, now, spotlight }: { run: AgentRu
       )}
 
       {run.text && (
-        <div className="mt-3">
+        <div className="theme-dark mt-3">
           <Terminal live={run.text} accent={accent} />
         </div>
       )}
 
-      <div className="mt-3 text-[11px]">
+      <div className="cm-result">
         {run.status === "WAITING_APPROVAL" ? (
-          <button type="button" onClick={() => go("missions", run.mission.id)} className="inline-flex items-center gap-1.5 rounded-lg bg-amber/15 px-2.5 py-1 font-semibold text-amber hover:bg-amber/25">
+          <button type="button" onClick={() => go("missions", run.mission.id)} className="cm-btn">
             <Hand size={12} /> Review its result
           </button>
         ) : run.status === "COMPLETED" ? (
-          <span className="inline-flex items-center gap-1.5 text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 text-[#2f6b3a]">
             <CheckCircle2 size={12} /> {run.text?.state === "done" || !run.text ? "validated" : run.text.state} · {run.outputKeys.length} output{run.outputKeys.length === 1 ? "" : "s"}
             {run.task.artifact_refs.length ? ` · ${run.task.artifact_refs.length} file${run.task.artifact_refs.length === 1 ? "" : "s"}` : ""}
           </span>
         ) : run.status === "FAILED" || run.text?.state === "rejected" ? (
-          <span className="inline-flex items-start gap-1.5 text-rose-300">
+          <span className="inline-flex items-start gap-1.5 text-[#b3261e]">
             <XCircle size={12} className="mt-0.5 shrink-0" /> {run.text?.state === "rejected" ? "Output rejected by validation; not used." : run.task.error ?? "Failed"}
           </span>
         ) : queued ? (
-          <span className="text-slate-500">Waits for {run.task.dependencies.length ? run.task.dependencies.join(", ") : "its turn"}</span>
+          <span className="cm-verb">Waits for {run.task.dependencies.length ? run.task.dependencies.join(", ") : "its turn"}</span>
         ) : null}
       </div>
-    </SpotlightCard>
+    </article>
   );
 
   return (
     <motion.div layout initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ type: "spring", stiffness: 260, damping: 26 }} className="h-full">
       {spotlight ? (
-        <ElectricBorder color={accent} speed={0.8} chaos={0.4} thickness={1.5} borderRadius={16} className="h-full">
+        <div className="cm-spot-wrap">
+          <FocusLines />
           {body}
-        </ElectricBorder>
+        </div>
       ) : (
         body
       )}

@@ -1,13 +1,13 @@
 // The approvals inbox. Approve is always press-and-hold, the exact digest is visible and sent
 // back, and nothing is ever approved automatically.
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties } from "react";
 import {
   isStudyPlan,
   prepareActionTab,
   prepareApprovalTab,
   siteFor,
 } from "@/lib/approvalSites";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   api,
   ApiError,
@@ -22,25 +22,15 @@ import CartEditor from "@/components/CartEditor";
 import Followups from "@/components/Followups";
 import { actsAfterApproval, runFollowUps, shownPlan } from "@/lib/followups";
 import { fillsCart } from "@/lib/cartBot";
-import ElectricBorder from "@/components/rb/ElectricBorder";
+import NightGarden from "@/components/NightGarden";
+import "@/components/highframe.css";
 import { useDeck } from "@/lib/deck";
 import { useFeedback } from "@/lib/feedback";
 import { useApi } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
 import { go } from "@/lib/router";
 import { lookOf } from "@/roles";
-import {
-  Button,
-  Empty,
-  ErrorBox,
-  HoldButton,
-  JsonView,
-  Mono,
-  Panel,
-  ScreenTitle,
-  StatusPill,
-  timeAgo,
-} from "@/ui";
+import { ErrorBox, HoldButton, JsonView, StatusPill, timeAgo } from "@/ui";
 
 // A 409 says why (for example, already decided elsewhere); the list refreshes itself after it.
 const conflictText = (e: unknown) =>
@@ -50,37 +40,11 @@ const conflictText = (e: unknown) =>
       ? e.message
       : String(e);
 
-function Glow({
-  children,
-  color = "#ffb020",
-}: {
-  children: ReactNode;
-  color?: string;
-}) {
-  const { lite } = usePerf();
-  if (lite)
-    return <div className="rounded-2xl ring-1 ring-amber/40">{children}</div>;
-  return (
-    <ElectricBorder
-      color={color}
-      speed={0.8}
-      chaos={0.4}
-      thickness={1.5}
-      borderRadius={18}
-      glow={0.7}
-    >
-      {children}
-    </ElectricBorder>
-  );
-}
-
 function Digest({ value }: { value: string }) {
   return (
-    <div className="rounded-xl bg-black/40 px-3 py-2">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">
-        You are approving digest
-      </div>
-      <div className="mt-1 break-all font-mono text-xs text-amber">{value}</div>
+    <div className="hf-digest">
+      <div className="hf-label !mb-0">You are approving digest</div>
+      <div>{value}</div>
     </div>
   );
 }
@@ -89,10 +53,12 @@ function Decision({
   onApprove,
   onDeny,
   label,
+  live = false,
 }: {
   onApprove: () => Promise<string>;
   onDeny: () => Promise<string>;
   label: string;
+  live?: boolean;
 }) {
   const notify = useFeedback();
   const [busy, setBusy] = useState(false);
@@ -118,19 +84,22 @@ function Decision({
     <div className="space-y-3">
       <ErrorBox error={error} />
       <div className="flex flex-wrap items-center gap-3">
-        <HoldButton disabled={busy} onConfirm={() => void act(onApprove)}>
+        <HoldButton
+          disabled={busy}
+          onConfirm={() => void act(onApprove)}
+          className={live ? "hf-hold hf-hold-live" : "hf-hold"}
+        >
           Hold to {label}
         </HoldButton>
-        <Button
-          variant="ghost"
+        <button
+          type="button"
+          className="hf-pill hf-pill-line"
           disabled={busy}
           onClick={() => void act(onDeny)}
         >
           Deny
-        </Button>
-        <span className="text-xs text-slate-500">
-          Hold for 1.5 s (mouse, Space or Enter)
-        </span>
+        </button>
+        <span className="hf-meta">Hold for 1.5 s (mouse, Space or Enter)</span>
       </div>
     </div>
   );
@@ -199,118 +168,119 @@ function ResultReview({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.9, filter: "blur(10px)" }}
         >
-          <Glow>
-            <div className="glass space-y-4 rounded-2xl p-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <span
-                  className="rounded-md px-2 py-0.5 text-xs font-bold text-void"
-                  style={{ background: look.color }}
-                >
-                  {mission.role_id}
+          <article className="hf-card">
+            <div className="hf-card-head">
+              <span
+                className="hf-tag"
+                style={{ "--dot": look.color } as CSSProperties}
+              >
+                <i />
+                {mission.role_id}
+              </span>
+              <span className="hf-tag">Result review</span>
+              <span className="hf-meta">
+                task {a.task_id} · {timeAgo(a.created_at)}
+              </span>
+              <button
+                type="button"
+                onClick={() => go("missions", mission.id)}
+                className="hf-link"
+              >
+                Open mission →
+              </button>
+            </div>
+            <h3 className="hf-card-title hf-serif">{mission.goal}</h3>
+            {artifacts.data && (
+              <ArtifactViewer
+                artifacts={artifacts.data.filter(
+                  (x) =>
+                    a.payload.artifact_refs.length === 0 ||
+                    a.payload.artifact_refs.includes(x.id) ||
+                    x.task_id === a.task_id,
+                )}
+              />
+            )}
+            <details className="hf-details">
+              <summary>Exact reviewed outputs</summary>
+              <JsonView value={a.payload.outputs} className="mt-2" />
+            </details>
+            <CartEditor mission={mission} />
+            <Followups mission={mission} />
+            <Digest value={a.payload_digest} />
+            <OpensOn mission={mission} />
+            {isOutdated(a) && (
+              <div className="hf-notice">
+                <span>
+                  This result was made by an older version of AgentOS, so it
+                  can't be approved. One click plans it again with the same
+                  goal.
                 </span>
-                <span className="font-semibold text-white">Result review</span>
-                <Mono>
-                  task {a.task_id} · {timeAgo(a.created_at)}
-                </Mono>
                 <button
                   type="button"
-                  onClick={() => go("missions", mission.id)}
-                  className="ml-auto text-xs text-cyan hover:underline"
+                  className="hf-pill hf-pill-cream hf-pill-sm"
+                  onClick={() => void planAgain(a)}
                 >
-                  Open mission →
+                  Plan it again
                 </button>
               </div>
-              <div className="text-lg text-slate-100">{mission.goal}</div>
-              {artifacts.data && (
-                <ArtifactViewer
-                  artifacts={artifacts.data.filter(
-                    (x) =>
-                      a.payload.artifact_refs.length === 0 ||
-                      a.payload.artifact_refs.includes(x.id) ||
-                      x.task_id === a.task_id,
-                  )}
-                />
-              )}
-              <details className="text-sm text-slate-400">
-                <summary className="cursor-pointer select-none">
-                  Exact reviewed outputs
-                </summary>
-                <JsonView value={a.payload.outputs} className="mt-2" />
-              </details>
-              <CartEditor mission={mission} />
-              <Followups mission={mission} />
-              <Digest value={a.payload_digest} />
-              <OpensOn mission={mission} />
-              {isOutdated(a) && (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-cyan/30 bg-cyan/5 px-4 py-3 text-sm text-slate-200">
-                  <span>
-                    This result was made by an older version of AgentOS, so it
-                    can't be approved. One click plans it again with the same
-                    goal.
-                  </span>
-                  <Button variant="primary" onClick={() => void planAgain(a)}>
-                    Plan it again
-                  </Button>
-                </div>
-              )}
-              {!isOutdated(a) && (
-                <Decision
-                  label="approve result"
-                  onApprove={async () => {
-                    // Open the result's site now (within your press); it loads with the details
-                    // filled in once the approval is recorded, and closes if approval fails.
-                    // Roles whose agent acts by itself (Trip, Home, Mail) open no site: the
-                    // same approval carries out the actions listed on the card.
-                    const acts =
-                      actsAfterApproval(mission) &&
-                      (shownPlan(mission.id)?.followups.length ?? 0) > 0;
-                    const store = acts
-                      ? { approved: () => undefined, failed: () => undefined }
-                      : prepareApprovalTab(mission);
-                    try {
-                      // Bind to the mission as it is now; the digest still pins what you reviewed.
-                      const current = await api.mission(mission.id);
-                      const updated = await api.decide(
-                        a,
-                        current.version,
-                        "approve",
+            )}
+            {!isOutdated(a) && (
+              <Decision
+                label="approve result"
+                onApprove={async () => {
+                  // Open the result's site now (within your press); it loads with the details
+                  // filled in once the approval is recorded, and closes if approval fails.
+                  // Roles whose agent acts by itself (Trip, Home, Mail) open no site: the
+                  // same approval carries out the actions listed on the card.
+                  const acts =
+                    actsAfterApproval(mission) &&
+                    (shownPlan(mission.id)?.followups.length ?? 0) > 0;
+                  const store = acts
+                    ? { approved: () => undefined, failed: () => undefined }
+                    : prepareApprovalTab(mission);
+                  try {
+                    // Bind to the mission as it is now; the digest still pins what you reviewed.
+                    const current = await api.mission(mission.id);
+                    const updated = await api.decide(
+                      a,
+                      current.version,
+                      "approve",
+                    );
+                    store.approved();
+                    if (acts) {
+                      const did = await runFollowUps(mission.id).catch(
+                        (e: unknown) =>
+                          `Approved, but the follow-ups did not run: ${e instanceof Error ? e.message : String(e)}`,
                       );
-                      store.approved();
-                      if (acts) {
-                        const did = await runFollowUps(mission.id).catch(
-                          (e: unknown) =>
-                            `Approved, but the follow-ups did not run: ${e instanceof Error ? e.message : String(e)}`,
-                        );
-                        onDone();
-                        return `Result approved. ${did ?? ""}`.trim();
-                      }
                       onDone();
-                      return `Result approved: mission is ${updated.status.toLowerCase().replaceAll("_", " ")}`;
-                    } catch (e) {
-                      store.failed();
-                      if (e instanceof ApiError && e.status === 409) {
-                        if (e.message.includes("older version of AgentOS"))
-                          setOutdated(true);
-                        else onDone();
-                      }
-                      throw e;
-                    }
-                  }}
-                  onDeny={async () => {
-                    try {
-                      const current = await api.mission(mission.id);
-                      await api.decide(a, current.version, "deny");
-                    } catch (e) {
-                      if (e instanceof ApiError && e.status === 409) onDone();
-                      throw e;
+                      return `Result approved. ${did ?? ""}`.trim();
                     }
                     onDone();
-                    return "Result denied: nothing will be applied";
-                  }}
-                />
-              )}
-            </div>
-          </Glow>
+                    return `Result approved: mission is ${updated.status.toLowerCase().replaceAll("_", " ")}`;
+                  } catch (e) {
+                    store.failed();
+                    if (e instanceof ApiError && e.status === 409) {
+                      if (e.message.includes("older version of AgentOS"))
+                        setOutdated(true);
+                      else onDone();
+                    }
+                    throw e;
+                  }
+                }}
+                onDeny={async () => {
+                  try {
+                    const current = await api.mission(mission.id);
+                    await api.decide(a, current.version, "deny");
+                  } catch (e) {
+                    if (e instanceof ApiError && e.status === 409) onDone();
+                    throw e;
+                  }
+                  onDone();
+                  return "Result denied: nothing will be applied";
+                }}
+              />
+            )}
+          </article>
         </motion.div>
       ))}
       <ErrorBox error={approvals.error} />
@@ -352,37 +322,35 @@ function EmailPreview({
   const setBody = (v: string) => (keep({ body: v }), setBodyState(v));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const field =
-    "w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-slate-100 outline-none focus:border-cyan";
+  const field = "hf-field";
   const valid =
     /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(to.trim()) &&
     subject.trim() !== "" &&
     body.trim() !== "";
   if (!editing) {
     return (
-      <div className="rounded-xl border border-white/10 bg-black/30 p-4 text-sm">
+      <div className="hf-mail">
         <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-slate-400">
-              To: <span className="text-slate-100">{text("to")}</span>
+          <div className="min-w-0 flex-1 break-words">
+            <div>
+              <span className="hf-mail-k">To </span>
+              {text("to")}
             </div>
-            <div className="mt-1 text-slate-400">
-              Subject:{" "}
-              <span className="font-semibold text-slate-100">
-                {text("subject")}
-              </span>
+            <div className="mt-1">
+              <span className="hf-mail-k">Subject </span>
+              <span className="hf-serif text-[1.05rem]">{text("subject")}</span>
             </div>
           </div>
-          <Button
+          <button
+            type="button"
+            className="hf-pill hf-pill-line hf-pill-sm"
             onClick={() => setEditing(true)}
             aria-label="Edit this email before sending"
           >
             Edit
-          </Button>
+          </button>
         </div>
-        <pre className="mt-3 whitespace-pre-wrap font-sans leading-relaxed text-slate-200">
-          {text("body")}
-        </pre>
+        <pre>{text("body")}</pre>
       </div>
     );
   }
@@ -406,45 +374,48 @@ function EmailPreview({
     }
   };
   return (
-    <div className="space-y-3 rounded-xl border border-cyan/30 bg-black/30 p-4 text-sm">
-      <label className="block text-slate-400">
+    <div className="hf-mail space-y-3">
+      <label className="hf-mail-k block">
         To
         <input
-          className={`${field} mt-1`}
+          className={field}
           value={to}
           onChange={(e) => setTo(e.target.value)}
           type="email"
           aria-label="To"
         />
       </label>
-      <label className="block text-slate-400">
+      <label className="hf-mail-k block">
         Subject
         <input
-          className={`${field} mt-1`}
+          className={field}
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           aria-label="Subject"
         />
       </label>
-      <label className="block text-slate-400">
+      <label className="hf-mail-k block">
         Body
         <textarea
-          className={`${field} mt-1 min-h-48 font-sans leading-relaxed`}
+          className={field}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           aria-label="Body"
         />
       </label>
-      {error && <div className="text-bad">{error}</div>}
-      <div className="flex items-center gap-2">
-        <Button
-          variant="primary"
+      {error && <div className="text-rose-300">{error}</div>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="hf-pill hf-pill-cream"
           disabled={!valid || busy}
           onClick={() => void save()}
         >
           {busy ? "Saving…" : "Save changes"}
-        </Button>
-        <Button
+        </button>
+        <button
+          type="button"
+          className="hf-pill hf-pill-line"
           disabled={busy}
           onClick={() => {
             emailDrafts.delete(action.id);
@@ -452,8 +423,8 @@ function EmailPreview({
           }}
         >
           Cancel
-        </Button>
-        <span className="text-xs text-slate-500">
+        </button>
+        <span className="hf-meta">
           Nothing is sent until you hold to approve the edited email.
         </span>
       </div>
@@ -472,6 +443,7 @@ function ActionCard({
   onDone: () => void;
 }) {
   const [editing, setEditing] = useState(() => emailDrafts.has(action.id));
+  const live = action.provider_mode === "live";
   return (
     <motion.div
       layout
@@ -479,109 +451,311 @@ function ActionCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.9, filter: "blur(10px)" }}
     >
-      <Glow color={action.provider_mode === "live" ? "#f43f5e" : "#ffb020"}>
-        <div className="glass space-y-4 rounded-2xl p-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="rounded-md bg-violet/20 px-2 py-0.5 font-mono text-xs text-violet-200">
-              {action.tool_id}
-            </span>
-            <span
-              className="rounded-md px-2 py-0.5 font-mono text-xs font-bold"
-              style={
-                action.provider_mode === "live"
-                  ? { background: "#f43f5e", color: "white" }
-                  : { background: "#ffffff14", color: "#cbd5e1" }
-              }
-            >
-              {action.provider_mode === "live"
-                ? "LIVE: real effect"
-                : `${action.provider_mode}: simulated`}
-            </span>
-            <Mono>
-              {action.agent_id} · {timeAgo(action.created_at)}
-            </Mono>
-            <button
-              type="button"
-              onClick={() => go("missions", action.mission_id)}
-              className="ml-auto text-xs text-cyan hover:underline"
-            >
-              Open mission →
-            </button>
+      <article className="hf-card" data-live={live || undefined}>
+        <div className="hf-card-head">
+          <span
+            className="hf-tag"
+            style={{ "--dot": "#b48cff" } as CSSProperties}
+          >
+            <i />
+            {action.tool_id}
+          </span>
+          <span className="hf-tag" data-live={live || undefined}>
+            {live ? "LIVE: real effect" : `${action.provider_mode}: simulated`}
+          </span>
+          <span className="hf-meta">
+            {action.agent_id} · {timeAgo(action.created_at)}
+          </span>
+          <button
+            type="button"
+            onClick={() => go("missions", action.mission_id)}
+            className="hf-link"
+          >
+            Open mission →
+          </button>
+        </div>
+        <h3 className="hf-card-title hf-serif">{action.summary}</h3>
+        <div>
+          <div className="hf-label">
+            {action.tool_id === "gmail_send"
+              ? "The exact email that will be sent"
+              : "Exact inputs that will be sent"}
           </div>
-          <div className="text-lg text-slate-100">{action.summary}</div>
-          <div>
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">
-              {action.tool_id === "gmail_send"
-                ? "The exact email that will be sent"
-                : "Exact inputs that will be sent"}
-            </div>
-            {action.tool_id === "gmail_send" ? (
-              <EmailPreview
-                action={action}
-                editing={editing}
-                setEditing={setEditing}
-                onSaved={onDone}
-              />
-            ) : (
-              <JsonView value={action.inputs} />
-            )}
-          </div>
-          {!editing && (
-            <>
-              <Digest value={action.payload_digest} />
-              <Decision
-                label={
-                  action.provider_mode === "live"
-                    ? "execute for real"
-                    : "approve"
-                }
-                onApprove={async () => {
-                  // A calendar batch that runs for real opens Google Calendar on its first day.
-                  const calendar = prepareActionTab(action);
-                  let done: ActionApproval;
-                  try {
-                    done = await api.decideAction(action, "approve");
-                  } catch (e) {
-                    calendar.failed();
-                    throw e;
-                  }
-                  onDone();
-                  const said = calendar.done(done);
-                  const source = (
-                    done.result?.provenance as { source?: string } | undefined
-                  )?.source;
-                  if (done.status === "FAILED") {
-                    const why = done.error ?? "The tool reported a failure";
-                    throw new Error(
-                      action.tool_id === "gmail_send" &&
-                        /credential|auth|scope|permission/i.test(why)
-                        ? SEND_HINT
-                        : why,
-                    );
-                  }
-                  if (action.tool_id === "gmail_send" && source === "live")
-                    return `Email sent to ${String(action.inputs.to)}`;
-                  return (
-                    said ??
-                    `${action.tool_id} executed${source === "fixture" ? " (offline: simulated, nothing real was sent)" : source === "live" ? " for real" : ""}`
-                  );
-                }}
-                onDeny={async () => {
-                  await api.decideAction(action, "deny");
-                  onDone();
-                  return "Action denied: it will not run";
-                }}
-              />
-            </>
+          {action.tool_id === "gmail_send" ? (
+            <EmailPreview
+              action={action}
+              editing={editing}
+              setEditing={setEditing}
+              onSaved={onDone}
+            />
+          ) : (
+            <JsonView value={action.inputs} />
           )}
         </div>
-      </Glow>
+        {!editing && (
+          <>
+            <Digest value={action.payload_digest} />
+            <Decision
+              live={live}
+              label={live ? "execute for real" : "approve"}
+              onApprove={async () => {
+                // A calendar batch that runs for real opens Google Calendar on its first day.
+                const calendar = prepareActionTab(action);
+                let done: ActionApproval;
+                try {
+                  done = await api.decideAction(action, "approve");
+                } catch (e) {
+                  calendar.failed();
+                  throw e;
+                }
+                onDone();
+                const said = calendar.done(done);
+                const source = (
+                  done.result?.provenance as { source?: string } | undefined
+                )?.source;
+                if (done.status === "FAILED") {
+                  const why = done.error ?? "The tool reported a failure";
+                  throw new Error(
+                    action.tool_id === "gmail_send" &&
+                      /credential|auth|scope|permission/i.test(why)
+                      ? SEND_HINT
+                      : why,
+                  );
+                }
+                if (action.tool_id === "gmail_send" && source === "live")
+                  return `Email sent to ${String(action.inputs.to)}`;
+                return (
+                  said ??
+                  `${action.tool_id} executed${source === "fixture" ? " (offline: simulated, nothing real was sent)" : source === "live" ? " for real" : ""}`
+                );
+              }}
+              onDeny={async () => {
+                await api.decideAction(action, "deny");
+                onDone();
+                return "Action denied: it will not run";
+              }}
+            />
+          </>
+        )}
+      </article>
     </motion.div>
+  );
+}
+
+const HEADLINE = [
+  "Nothing",
+  "goes",
+  "out",
+  "until",
+  "you",
+  "*actually*",
+  "say",
+  "so",
+];
+
+const scrollTo = (id: string) =>
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+function Mark() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <rect x="1" y="1" width="22" height="22" rx="7" fill="#f4ecdc" />
+      <path
+        d="M7 12.5l3.2 3.2L17 8.8"
+        stroke="#1b1814"
+        strokeWidth="2.2"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const Caret = () => (
+  <svg viewBox="0 0 10 6" aria-hidden>
+    <path
+      d="M1 1l4 4 4-4"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      fill="none"
+    />
+  </svg>
+);
+
+/** The product window: the approval pipeline, with what is actually waiting in it. */
+function PipelineWindow({
+  actions,
+  missions,
+  executed,
+}: {
+  actions: ActionApproval[];
+  missions: Mission[];
+  executed: number;
+}) {
+  const waiting = actions.length + missions.length;
+  const queue = [
+    ...actions.map((a) => ({ id: a.id, tag: a.tool_id, text: a.summary })),
+    ...missions.map((m) => ({ id: m.id, tag: m.role_id, text: m.goal })),
+  ].slice(0, 3);
+  return (
+    <div className="hf-window" aria-hidden>
+      <div className="hf-window-bar">
+        <i />
+        <i />
+        <i />
+        <span>Approval pipeline</span>
+      </div>
+      <div className="hf-window-body">
+        <div className="hf-side">
+          <div className="hf-side-label">Inbox</div>
+          <div data-on>
+            Waiting <small>{waiting}</small>
+          </div>
+          <div>
+            Actions <small>{actions.length}</small>
+          </div>
+          <div>
+            Results <small>{missions.length}</small>
+          </div>
+          <div>
+            Executed <small>{executed}</small>
+          </div>
+          <div className="hf-side-label mt-3">Rules</div>
+          <div>Hold to approve</div>
+          <div>Digest pinned</div>
+        </div>
+        <div className="hf-flow">
+          <h4>Human-in-the-loop orchestrator</h4>
+          <p>Every outward step pauses for your hand.</p>
+          <div className="hf-nodes">
+            <svg
+              className="hf-wires"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+            >
+              <path
+                className="hf-wire"
+                d="M46 25H54"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                className="hf-wire"
+                d="M77 46C77 54 23 46 23 54"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path
+                className="hf-wire"
+                d="M46 75H54"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <div
+              className="hf-node"
+              style={{ "--dot": "#b48cff" } as CSSProperties}
+            >
+              <b>
+                <i />
+                Agent prepares
+              </b>
+              <span>drafts, carts, bookings</span>
+            </div>
+            <div
+              className="hf-node"
+              data-wait={waiting > 0 || undefined}
+              style={{ "--dot": "#e0457e" } as CSSProperties}
+            >
+              <b>
+                <i />
+                Waiting for you
+              </b>
+              <span>{waiting === 0 ? "all clear" : `${waiting} on hold`}</span>
+            </div>
+            <div
+              className="hf-node"
+              style={{ "--dot": "#e2b53a" } as CSSProperties}
+            >
+              <b>
+                <i />
+                Hold 1.5 s
+              </b>
+              <span>exact digest signed</span>
+            </div>
+            <div
+              className="hf-node"
+              style={{ "--dot": "#3aa877" } as CSSProperties}
+            >
+              <b>
+                <i />
+                Runs
+              </b>
+              <span>{executed} carried out</span>
+            </div>
+          </div>
+          <div className="hf-queue">
+            {queue.length === 0 ? (
+              <div>
+                <span>Nothing in the queue. New requests land here first.</span>
+              </div>
+            ) : (
+              queue.map((q) => (
+                <div key={q.id}>
+                  <b className="font-mono text-[0.62rem]">{q.tag}</b>
+                  <span>{q.text}</span>
+                  <em>waiting</em>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SectionHead({
+  id,
+  kicker,
+  title,
+  italic,
+  note,
+}: {
+  id: string;
+  kicker: string;
+  title: string;
+  italic: string;
+  note: string;
+}) {
+  return (
+    <div className="hf-section-head" id={id}>
+      <div>
+        <div className="hf-kicker">{kicker}</div>
+        <h2 className="hf-h2 hf-serif">
+          {title} <em>{italic}</em>
+        </h2>
+      </div>
+      <p>{note}</p>
+    </div>
+  );
+}
+
+function Quiet({ title, children }: { title: string; children: string }) {
+  return (
+    <div className="hf-empty">
+      <div className="hf-serif">{title}</div>
+      <p>{children}</p>
+    </div>
   );
 }
 
 export default function Approvals() {
   const deck = useDeck();
+  const { lite } = usePerf();
+  const reduce = useReducedMotion();
+  const still = lite || !!reduce;
+  const [how, setHow] = useState(false);
   const waiting = useApi(
     () => api.missions("&status=WAITING_APPROVAL"),
     [],
@@ -596,74 +770,325 @@ export default function Approvals() {
     deck.refresh();
   };
   const count = (waiting.data?.length ?? 0) + (actions.data?.length ?? 0);
+  const executed = history.data ?? [];
+  const pendingNames = [
+    ...(actions.data ?? []).map((a) => ({
+      id: a.id,
+      text: a.summary,
+      to: "hf-actions",
+    })),
+    ...(waiting.data ?? []).map((m) => ({
+      id: m.id,
+      text: m.goal,
+      to: "hf-results",
+    })),
+  ];
   return (
-    <div>
-      <ScreenTitle kicker="Human in the loop" title="Approvals">
-        <div className="font-mono text-sm text-amber">{count} waiting</div>
-      </ScreenTitle>
-      <ErrorBox error={waiting.error ?? actions.error} />
-      <div className="grid gap-10">
+    <div className="hf-screen theme-dark" data-still={still || undefined}>
+      <NightGarden className="hf-sky" still={still} />
+      <div className="hf-sky-fade" />
+
+      <header className="hf-top">
+        <div className="hf-brand">
+          <Mark />
+          AgentOS
+        </div>
+        <ul className="hf-nav">
+          <li>
+            <button type="button" onClick={() => scrollTo("hf-actions")}>
+              Actions <Caret />
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => scrollTo("hf-results")}>
+              Results <Caret />
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => scrollTo("hf-history")}>
+              History
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => setHow((v) => !v)}>
+              How it works
+            </button>
+          </li>
+        </ul>
+        <div className="hf-top-end">
+          <button
+            type="button"
+            className="hf-pill hf-pill-line hf-pill-sm"
+            onClick={() => scrollTo(count ? "hf-actions" : "hf-history")}
+          >
+            {count} waiting
+          </button>
+        </div>
+      </header>
+
+      <section className="hf-hero">
+        <div>
+          <h1
+            className="hf-h1 hf-serif"
+            aria-label="Nothing goes out until you actually say so"
+          >
+            {HEADLINE.map((w, i) => {
+              const italic = w.startsWith("*");
+              const word = italic ? w.slice(1, -1) : w;
+              return (
+                <motion.span
+                  key={w}
+                  className="hf-word"
+                  aria-hidden
+                  initial={
+                    still ? false : { opacity: 0, y: 18, filter: "blur(8px)" }
+                  }
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  transition={{
+                    delay: 0.15 + i * 0.07,
+                    duration: 0.6,
+                    ease: "easeOut",
+                  }}
+                >
+                  {italic ? <em>{word}</em> : word}
+                  {i < HEADLINE.length - 1 ? " " : ""}
+                </motion.span>
+              );
+            })}
+          </h1>
+          <motion.p
+            className="hf-sub"
+            initial={still ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.8, duration: 0.6 }}
+          >
+            {count === 0
+              ? "Every email, booking and purchase your agents prepare waits here first. Right now the garden is quiet."
+              : `${count} ${count === 1 ? "thing is" : "things are"} waiting, exactly as ${count === 1 ? "it" : "they"} will go out. Read it, then hold to approve or deny.`}
+          </motion.p>
+          <motion.div
+            className="hf-ctas"
+            initial={still ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.95, duration: 0.6 }}
+          >
+            <button
+              type="button"
+              className="hf-pill hf-pill-cream"
+              onClick={() =>
+                scrollTo(actions.data?.length ? "hf-actions" : "hf-results")
+              }
+            >
+              {count ? `Review ${count} waiting` : "See the inbox"}
+            </button>
+            <button
+              type="button"
+              className="hf-pill hf-pill-smoke"
+              aria-expanded={how}
+              onClick={() => setHow((v) => !v)}
+            >
+              <span className="hf-play">
+                <svg viewBox="0 0 8 10" aria-hidden>
+                  <path d="M0 0l8 5-8 5z" fill="currentColor" />
+                </svg>
+              </span>
+              How approvals work
+            </button>
+          </motion.div>
+          <AnimatePresence>
+            {how && (
+              <motion.ol
+                className="hf-steps"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+              >
+                <li>
+                  <b>i.</b> An agent prepares the email, booking or cart, then
+                  stops.
+                </li>
+                <li>
+                  <b>ii.</b> You read exactly what will go out; the digest pins
+                  it.
+                </li>
+                <li>
+                  <b>iii.</b> Hold for 1.5 s to approve. Nothing is ever
+                  approved for you.
+                </li>
+              </motion.ol>
+            )}
+          </AnimatePresence>
+        </div>
+        <motion.div
+          initial={still ? false : { opacity: 0, y: 30, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ delay: 0.5, duration: 0.8, ease: "easeOut" }}
+        >
+          <PipelineWindow
+            actions={actions.data ?? []}
+            missions={waiting.data ?? []}
+            executed={executed.length}
+          />
+        </motion.div>
+      </section>
+
+      <div className="hf-body">
+        <div className="hf-body-sky" aria-hidden>
+          <NightGarden
+            className="hf-body-canvas"
+            seed={41}
+            blooms={55}
+            stems={110}
+            still={still}
+          />
+        </div>
+        <ErrorBox error={waiting.error ?? actions.error} />
         <section>
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-300">
-            External actions
-          </h2>
-          <div className="space-y-5">
+          <SectionHead
+            id="hf-actions"
+            kicker="External actions"
+            title="Ready to leave,"
+            italic="waiting on you"
+            note="Emails, calendar events, purchases and devices. Live ones have a real effect the moment you approve."
+          />
+          <div className="hf-stack">
             <AnimatePresence>
               {actions.data?.map((a) => (
                 <ActionCard key={a.id} action={a} onDone={done} />
               ))}
             </AnimatePresence>
             {actions.data?.length === 0 && (
-              <Empty>
-                No actions waiting. Emails, calendar events, purchases and
-                devices stop here first.
-              </Empty>
+              <Quiet title="No actions waiting">
+                Emails, calendar events, purchases and devices stop here first.
+              </Quiet>
             )}
           </div>
         </section>
         <section>
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-slate-300">
-            Mission results
-          </h2>
-          <div className="space-y-5">
+          <SectionHead
+            id="hf-results"
+            kicker="Mission results"
+            title="Finished work,"
+            italic="for your eyes"
+            note="Read what each mission produced. Approving applies it; denying throws it away."
+          />
+          <div className="hf-stack">
             <AnimatePresence>
               {waiting.data?.map((m) => (
                 <ResultReview key={m.id} mission={m} onDone={done} />
               ))}
             </AnimatePresence>
             {waiting.data?.length === 0 && (
-              <Empty>No mission results to review.</Empty>
+              <Quiet title="Nothing to review">
+                Mission results that need a decision appear here.
+              </Quiet>
             )}
           </div>
         </section>
-        {history.data && history.data.length > 0 && (
-          <Panel title="Recently executed">
-            <ul className="divide-y divide-white/5">
-              {history.data.slice(0, 10).map((a) => {
+        <section>
+          <SectionHead
+            id="hf-history"
+            kicker="Recently executed"
+            title="Already"
+            italic="out in the world"
+            note="The last ten actions you approved, and where they ran."
+          />
+          {executed.length > 0 ? (
+            <ul className="hf-history">
+              {executed.slice(0, 10).map((a) => {
                 const provenance = (a.result?.provenance ?? null) as {
                   source?: string;
                 } | null;
                 return (
-                  <li
-                    key={a.id}
-                    className="flex flex-wrap items-center gap-3 py-2 text-sm"
-                  >
+                  <li key={a.id}>
                     <StatusPill status={a.status} />
-                    <span className="min-w-0 flex-1 truncate text-slate-300">
-                      {a.summary}
-                    </span>
-                    <Mono>
+                    <span>{a.summary}</span>
+                    <span className="hf-meta">
                       {provenance?.source === "fixture"
                         ? "offline sample"
                         : (provenance?.source ?? a.provider_mode)}
-                    </Mono>
+                    </span>
                   </li>
                 );
               })}
             </ul>
-          </Panel>
-        )}
+          ) : (
+            <Quiet title="Nothing has run yet">
+              Approved actions are listed here once they have run.
+            </Quiet>
+          )}
+        </section>
       </div>
+
+      <footer className="hf-foot">
+        <NightGarden
+          className="hf-foot-sky"
+          seed={23}
+          blooms={40}
+          stems={90}
+          still={still}
+        />
+        <div className="hf-foot-band">
+          <div className="hf-foot-brand">
+            <div className="hf-brand">
+              <Mark />
+              AgentOS
+            </div>
+            <p>
+              Every email, booking and purchase stops here first. Nothing is
+              approved for you, ever.
+            </p>
+            <button
+              type="button"
+              className="hf-pill hf-pill-cream hf-pill-sm"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            >
+              Back to the top
+            </button>
+          </div>
+          <div>
+            <h5>Pending</h5>
+            <ul>
+              {pendingNames.slice(0, 5).map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => scrollTo(p.to)}>
+                    {p.text}
+                  </button>
+                </li>
+              ))}
+              {pendingNames.length === 0 && <li data-quiet>All clear</li>}
+            </ul>
+          </div>
+          <div>
+            <h5>Executed</h5>
+            <ul>
+              {executed.slice(0, 5).map((a) => (
+                <li key={a.id}>{a.summary}</li>
+              ))}
+              {executed.length === 0 && <li data-quiet>Nothing yet</li>}
+            </ul>
+          </div>
+          <div>
+            <h5>Elsewhere</h5>
+            <ul>
+              {(
+                [
+                  ["missions", "Missions"],
+                  ["roles", "Roles"],
+                  ["autopilot", "Autopilot"],
+                  ["integrations", "Integrations"],
+                ] as const
+              ).map(([to, label]) => (
+                <li key={to}>
+                  <button type="button" onClick={() => go(to)}>
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -677,22 +1102,19 @@ function OpensOn({ mission }: { mission: Mission }) {
     return null; // the card lists what the agent will do instead
   if (isStudyPlan(mission))
     return (
-      <p className="text-xs text-slate-400">
+      <p className="hf-note">
         Approving stages{" "}
-        <span className="font-semibold text-cyan">
-          Add the study sessions to your Google Calendar
-        </span>{" "}
-        for one more approval; once that runs, Calendar opens on your first
-        study day with the sessions on it.
+        <strong>Add the study sessions to your Google Calendar</strong> for one
+        more approval; once that runs, Calendar opens on your first study day
+        with the sessions on it.
       </p>
     );
   if (fillsCart(mission))
     return (
-      <p className="text-xs text-slate-400">
-        Approving fills your{" "}
-        <span className="font-semibold text-cyan">store carts</span> with the
-        list above (each item in the store that suits it), in AgentOS's own
-        browser window. Nothing is ordered or paid until you check out there.
+      <p className="hf-note">
+        Approving fills your <strong>store carts</strong> with the list above
+        (each item in the store that suits it), in AgentOS's own browser window.
+        Nothing is ordered or paid until you check out there.
       </p>
     );
   const site =
@@ -701,10 +1123,8 @@ function OpensOn({ mission }: { mission: Mission }) {
       : siteFor(mission);
   if (!site) return null;
   return (
-    <p className="text-xs text-slate-400">
-      Approving opens{" "}
-      <span className="font-semibold text-cyan">{site.label}</span> with the
-      details filled in
+    <p className="hf-note">
+      Approving opens <strong>{site.label}</strong> with the details filled in
       {site.copy ? " (the text is copied to your clipboard to paste)" : ""}.
       Nothing is booked, bought, sent or posted until you do it there.
     </p>

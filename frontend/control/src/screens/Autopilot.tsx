@@ -11,11 +11,12 @@ import {
   Field,
   HoldButton,
   inputClass,
-  Mono,
   Panel,
-  ScreenTitle,
   timeAgo,
 } from "@/ui";
+import KoiPond from "@/components/KoiPond";
+import "@/components/koi.css";
+import { usePerf } from "@/lib/perf";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -169,7 +170,7 @@ function CreateForm({
                         : [...weekdays, i].sort(),
                     )
                   }
-                  className={`rounded-md px-2 py-1 text-xs ${weekdays.includes(i) ? "bg-violet text-white" : "bg-white/5 text-slate-400"}`}
+                  className={`rounded-md px-2 py-1 text-xs ${weekdays.includes(i) ? "bg-[#c8121c] text-[#fbf1e6]" : "bg-white/5 text-slate-400"}`}
                 >
                   {d}
                 </button>
@@ -226,6 +227,7 @@ function CreateForm({
 
 export default function Autopilot() {
   const deck = useDeck();
+  const { lite } = usePerf();
   const standing = useApi(() => api.standing(), [], 5000);
   const { busy, error, run } = useAction();
   const [killed, setKilled] = useState<string | null>(null);
@@ -241,15 +243,19 @@ export default function Autopilot() {
   const items = standing.data?.items ?? [];
   const anyRunning = items.some((i) => i.running || i.standing.enabled);
 
+  const runningCount = items.filter((i) => i.running).length;
+  const activeCount = items.filter((i) => i.standing.enabled).length;
+
   return (
     <div className="space-y-8">
-      <ScreenTitle kicker="Standing missions" title="Autopilot">
-        <div className="flex flex-col items-end gap-2">
+      <KoiPond word="Autopilot" still={lite}>
+        <span className="ap-kicker">Standing missions</span>
+        <div className="ap-top">
           <HoldButton
             variant="danger"
             ms={1500}
             disabled={!anyRunning}
-            className="px-8 py-4 text-base tracking-widest"
+            className="ap-kill"
             onConfirm={() =>
               void run(
                 async () => {
@@ -273,18 +279,37 @@ export default function Autopilot() {
           >
             ⏻ KILL ALL
           </HoldButton>
-          <span className="text-xs text-slate-500">
-            Hold 1.5 s: stops runs and disables every standing mission
-          </span>
+          <small>Hold 1.5 s to stop every run</small>
         </div>
-      </ScreenTitle>
+        <div className="ap-foot">
+          <p>
+            Missions that run on their own: on a schedule, on an event, inside
+            the budget you set.
+          </p>
+          <b>AgentOS</b>
+        </div>
+        <div className="ap-stats">
+          <div>
+            <strong>{items.length}</strong>
+            <span>standing</span>
+          </div>
+          <div>
+            <strong>{activeCount}</strong>
+            <span>enabled</span>
+          </div>
+          <div>
+            <strong>{runningCount}</strong>
+            <span>running</span>
+          </div>
+        </div>
+      </KoiPond>
       {killed && (
         <div className="rounded-xl bg-bad/10 px-4 py-3 text-sm text-rose-200">
           {killed}
         </div>
       )}
       <ErrorBox error={error ?? standing.error} />
-      <div className="grid gap-4">
+      <div className="grid gap-3">
         {items.length === 0 && !standing.loading && (
           <Empty>
             No standing missions yet. Create one below, or start a price watch
@@ -296,48 +321,36 @@ export default function Autopilot() {
           return (
             <motion.div
               key={s.id}
-              initial={{ opacity: 0, y: 12 }}
+              initial={lite ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
-              className="glass flex flex-wrap items-center gap-4 rounded-2xl p-5"
+              className="ap-card"
+              data-paused={!s.enabled || undefined}
             >
-              <div
-                className="relative flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold text-void"
-                style={{ background: s.enabled ? look.color : "#334155" }}
-              >
+              <div className="ap-dot" data-running={running || undefined}>
                 {look.glyph}
-                {running && (
-                  <span className="animate-pulse-ring absolute inset-0 rounded-xl ring-2 ring-violet" />
-                )}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-semibold text-white">
+                <div className="ap-name">
                   {s.name}
-                  {running && (
-                    <span className="rounded bg-violet/30 px-1.5 text-[11px] text-violet-100">
-                      running
-                    </span>
-                  )}
+                  {running && <span className="ap-tag">running</span>}
                   {!s.enabled && (
-                    <span className="rounded bg-white/10 px-1.5 text-[11px] text-slate-400">
+                    <span className="ap-tag" data-muted>
                       paused
                     </span>
                   )}
                 </div>
-                <div className="truncate text-sm text-slate-400">{s.goal}</div>
-                <Mono>
+                <div className="ap-goal">{s.goal}</div>
+                <div className="ap-meta">
                   {s.role_id} · {describe(s.trigger)} · ran {s.run_count}× ·
                   last {timeAgo(s.last_run_at)}
                   {s.last_outcome ? ` · ${s.last_outcome}` : ""}
-                </Mono>
-                {s.last_error && (
-                  <div className="mt-1 text-xs text-rose-300">
-                    {s.last_error}
-                  </div>
-                )}
+                </div>
+                {s.last_error && <div className="ap-err">{s.last_error}</div>}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
+              <div className="ap-actions">
+                <button
+                  type="button"
                   disabled={busy}
                   onClick={() =>
                     void act(
@@ -347,8 +360,9 @@ export default function Autopilot() {
                   }
                 >
                   {s.enabled ? "Pause" : "Enable"}
-                </Button>
-                <Button
+                </button>
+                <button
+                  type="button"
                   disabled={busy || running}
                   onClick={() =>
                     void act(
@@ -358,10 +372,11 @@ export default function Autopilot() {
                   }
                 >
                   Run now
-                </Button>
+                </button>
                 {running && (
-                  <Button
-                    variant="danger"
+                  <button
+                    type="button"
+                    data-danger
                     disabled={busy}
                     onClick={() =>
                       void act(
@@ -371,12 +386,13 @@ export default function Autopilot() {
                     }
                   >
                     Kill
-                  </Button>
+                  </button>
                 )}
                 {confirmDelete === s.id ? (
                   <>
-                    <Button
-                      variant="danger"
+                    <button
+                      type="button"
+                      data-danger
                       disabled={busy}
                       onClick={() =>
                         void act(
@@ -386,16 +402,22 @@ export default function Autopilot() {
                       }
                     >
                       Confirm delete
-                    </Button>
-                    <Button onClick={() => setConfirmDelete(null)}>Keep</Button>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(null)}
+                    >
+                      Keep
+                    </button>
                   </>
                 ) : (
-                  <Button
+                  <button
+                    type="button"
                     disabled={busy}
                     onClick={() => setConfirmDelete(s.id)}
                   >
                     Delete
-                  </Button>
+                  </button>
                 )}
               </div>
             </motion.div>

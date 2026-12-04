@@ -1,0 +1,278 @@
+/* Autopilot: a deep red stage, one huge cream word, a koi weaving through it. */
+.ap-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: clamp(520px, 74vh, 720px);
+  border-radius: 1.6rem;
+  color: #fbf1e6;
+  background: radial-gradient(
+    90% 70% at 50% 45%,
+    #d4161f 0%,
+    #b70f18 55%,
+    #8a0911 100%
+  );
+  box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.7);
+}
+.ap-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+.ap-front {
+  z-index: 3;
+}
+.ap-word {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(4rem, 15vw, 15rem);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  color: #fbf1e6;
+  text-shadow: 0 0.03em 0.12em rgb(90 0 6 / 0.25);
+  user-select: none;
+}
+.ap-word span {
+  display: inline-block;
+  animation: ap-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ap-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.25em);
+    filter: blur(8px);
+  }
+}
+
+.ap-kicker,
+.ap-top,
+.ap-foot,
+.ap-stats {
+  position: absolute;
+  z-index: 4;
+}
+.ap-kicker {
+  left: clamp(1.2rem, 2.6vw, 2.2rem);
+  top: clamp(1.2rem, 2.6vw, 2rem);
+  font: 0.68rem var(--font-mono);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.ap-top {
+  right: clamp(1rem, 2.4vw, 2rem);
+  top: clamp(1rem, 2.4vw, 1.8rem);
+  display: grid;
+  justify-items: end;
+  gap: 0.4rem;
+}
+.ap-top small {
+  font: 0.62rem var(--font-mono);
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+.ap-hero .ap-kill {
+  border-radius: 999px;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #9c0d15;
+  background: #fbf1e6;
+  box-shadow: 0 10px 24px -12px rgb(60 0 4 / 0.6);
+}
+.ap-hero .ap-kill:disabled {
+  opacity: 0.55;
+}
+.ap-foot {
+  left: clamp(1.2rem, 2.6vw, 2.2rem);
+  bottom: clamp(1.2rem, 2.6vw, 2rem);
+  max-width: 19rem;
+}
+.ap-foot p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.ap-foot b {
+  display: block;
+  margin-top: 0.7rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+.ap-stats {
+  right: clamp(1.2rem, 2.6vw, 2.2rem);
+  bottom: clamp(1.2rem, 2.6vw, 2rem);
+  display: flex;
+  gap: 1.4rem;
+  text-align: right;
+}
+.ap-stats div {
+  display: grid;
+}
+.ap-stats strong {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.ap-stats span {
+  font: 0.6rem var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+/* Standing mission cards: cream tiles with a red rail. */
+.ap-card {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  overflow: hidden;
+  border-radius: 1.2rem;
+  padding: 1.1rem 1.2rem 1.1rem 1.5rem;
+  color: #2a0a0c;
+  background: #fbf1e6;
+  box-shadow: 0 24px 40px -28px rgb(0 0 0 / 0.7);
+}
+.ap-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: #c8121c;
+}
+.ap-card[data-paused]::before {
+  background: #b7a89b;
+}
+.ap-card[data-paused] {
+  background: #ece3d8;
+}
+.ap-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #fbf1e6;
+  background: #c8121c;
+}
+.ap-card[data-paused] .ap-dot {
+  background: #8f8276;
+}
+.ap-dot[data-running]::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  border: 2px solid #c8121c;
+  animation: ap-ring 1.6s ease-out infinite;
+}
+@keyframes ap-ring {
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+.ap-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+.ap-tag {
+  border-radius: 999px;
+  padding: 0.05rem 0.55rem;
+  font: 600 0.62rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fbf1e6;
+  background: #c8121c;
+}
+.ap-tag[data-muted] {
+  color: #5b4f46;
+  background: rgb(0 0 0 / 0.08);
+}
+.ap-goal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  color: rgb(42 10 12 / 0.75);
+}
+.ap-meta {
+  margin-top: 0.2rem;
+  font: 0.7rem var(--font-mono);
+  color: rgb(42 10 12 / 0.55);
+}
+.ap-err {
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: #b0101a;
+}
+.ap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.ap-actions button {
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #2a0a0c;
+  box-shadow: inset 0 0 0 1px rgb(42 10 12 / 0.25);
+  transition: background 0.2s;
+}
+.ap-actions button:hover:not(:disabled) {
+  background: rgb(42 10 12 / 0.07);
+}
+.ap-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ap-actions button[data-danger] {
+  color: #fbf1e6;
+  background: #c8121c;
+  box-shadow: none;
+}
+.ap-actions button[data-danger]:hover:not(:disabled) {
+  background: #a50e17;
+}
+
+@media (max-width: 700px) {
+  .ap-hero {
+    min-height: 560px;
+  }
+  .ap-stats {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ap-word span,
+  .ap-dot[data-running]::after {
+    animation: none;
+  }
+}
+.ap-still .ap-word span {
+  animation: none;
+}

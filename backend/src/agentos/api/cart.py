@@ -48,6 +48,11 @@ def cart_items(mission: Mission) -> tuple[str, list[CartItem]]:
     raise StateConflict("Only Food and Shopping results can be added to a cart")
 
 
+def _sample(mission: Mission) -> bool:
+    """True when the shopping search served offline sample products, not real listings."""
+    return _outputs(mission, "search").get("data_source") == "fixture"
+
+
 def _shopping_plan(mission: Mission) -> list[tuple[str, list[CartItem]]]:
     """The researched pick, plus every other thing the goal named, each in its store."""
     shortlist = _outputs(mission, "recommend").get("shortlist", [])
@@ -60,6 +65,8 @@ def _shopping_plan(mission: Mission) -> list[tuple[str, list[CartItem]]]:
         title = str(top.get("title", ""))
         if host == "amazon.in" or host.endswith(".amazon.in"):
             pick = CartItem(name=title, query=title, title=title, url=top.get("url"))
+        elif _sample(mission):  # live search was down: no real pick, search Amazon by name
+            pick = CartItem(name=query or title, query=query or title)
         else:  # sold elsewhere: find the same thing on Amazon by name
             pick = CartItem(name=query or title, query=query or title, title=title)
         groups.setdefault(GENERAL_STORE, []).append(pick)

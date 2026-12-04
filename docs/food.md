@@ -121,3 +121,5 @@ that mixes groceries with other things is routed to Shopping, which researches t
 thing (the first non-grocery one) and puts the rest in their carts by name. The result card
 shows every cart, store by store, and you can edit it before approving. One approval fills
 them one after another in AgentOS's browser window; checking out stays yours.
+A grocery-only goal that names a grocery store ("order atta and dal from zepto") uses that
+store. On Amazon the cart bot prefers ordinary results to sponsored ones.

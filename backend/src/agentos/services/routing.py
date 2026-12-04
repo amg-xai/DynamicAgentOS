@@ -19,7 +19,7 @@ from pydantic import Field
 from agentos.domain.base import Definition, Identifier
 from agentos.domain.missions import MissionValidationError
 from agentos.domain.roles import RolePackage
-from agentos.services.basket import GENERAL_STORE, split_items
+from agentos.services.basket import GENERAL_STORE, split_items, store_for
 
 
 class RouteCandidate(Definition):
@@ -359,7 +359,10 @@ def route_goal(goal: str, roles: list[RolePackage]) -> RouteDecision:
     buying = _BUYING.search(goal) and not _COOKING.search(goal)
     things = split_items(goal) if buying and best.role_id in ("food", "shopping") else []
     stores = {t.store for t in things}
-    mixed = len(things) > 1 and GENERAL_STORE in stores and len(stores) > 1
+    # Several things, at least one of them not groceries, and Amazon involved: either the
+    # goal mixes stores, or it names Amazon for all of them ("... from amazon").
+    general = any(store_for(t.name) == GENERAL_STORE for t in things)
+    mixed = len(things) > 1 and GENERAL_STORE in stores and general
     if mixed and "shopping" in known:
         shop = next(role for role in routable if role.id == "shopping")
         return RouteDecision(

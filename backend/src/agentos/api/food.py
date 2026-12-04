@@ -1,5 +1,7 @@
 """Food & Groceries endpoints. Suggests dishes and builds grocery links; never orders."""
 
+import re
+
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
@@ -47,6 +49,22 @@ class IngredientOption(Definition):
     aliases: tuple[str, ...]
     staple: bool
     dishes: int  # how many catalogue dishes use it
+
+
+_STORE_WORDS = {"swiggy": "instamart", "big basket": "bigbasket"}
+
+
+def named_grocery_site(goal: str, sites: SiteRegistry) -> str | None:
+    """The grocery store the goal names ("order atta and dal from zepto"), if exactly one."""
+    text = goal.casefold()
+    for words, site_id in _STORE_WORDS.items():
+        text = text.replace(words, site_id)
+    named = {
+        site.id
+        for site in sites.all()
+        if site.category == "grocery" and re.search(rf"\b{re.escape(site.id)}\b", text)
+    }
+    return named.pop() if len(named) == 1 else None
 
 
 class FoodWorkflowRequest(Definition):
@@ -129,7 +147,12 @@ def food_router(
     @router.post("/workflows/food", status_code=201)
     def create_food(body: FoodWorkflowRequest) -> Mission:
         require_operator(role)
-        site_id = body.site or preferred_site(sites, memory, "grocery") or DEFAULT_SITE
+        site_id = (
+            body.site
+            or named_grocery_site(body.goal, sites)
+            or preferred_site(sites, memory, "grocery")
+            or DEFAULT_SITE
+        )
         if site_id != AUTO_SITE:  # "auto": the cart compares the grocery stores
             try:
                 site = sites.get(site_id)

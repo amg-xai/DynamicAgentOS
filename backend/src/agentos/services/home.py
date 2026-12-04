@@ -60,6 +60,7 @@ def reminders(chores: tuple[Chore, ...], today: date) -> TasksOutput:
                 due=due,
                 overdue=due < today,
                 every_days=chore.every_days,
+                once=chore.once,
             )
         )
     return TasksOutput(reminders=tuple(sorted(items, key=lambda r: (r.due, r.title))))
@@ -248,7 +249,8 @@ def render_plan(inputs: dict[str, Any], output: EnergyOutput) -> str:
         lines += ["## Reminders", ""]
         for item in reminders_:
             flag = " (overdue)" if item["overdue"] else ""
-            lines.append(f"- {item['due']}: {item['title']}{flag}, every {item['every_days']} days")
+            repeat = "once" if item.get("once") else f"every {item['every_days']} days"
+            lines.append(f"- {item['due']}: {item['title']}{flag}, {repeat}")
         lines.append("")
     items = inputs.get("items") or []
     if items:

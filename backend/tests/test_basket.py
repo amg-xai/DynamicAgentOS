@@ -83,7 +83,13 @@ def test_a_shopping_result_names_every_cart_it_fills(demo_root: Path) -> None:
     carts = api.get(f"/cart-bot/missions/{mission['id']}/plan").json()["carts"]
     assert [c["store"] for c in carts] == ["Amazon", "Blinkit"]
     amazon, blinkit = carts
-    assert amazon["items"][0]["picked"] is True  # the researched pick comes first
+    # The demo searches a sample catalogue: no fake product is passed off as the pick, so
+    # Amazon is searched by what was asked for.
+    assert amazon["items"][0] == {
+        "name": "noise cancelling headphones",
+        "quantity": 1,
+        "picked": False,
+    }
     assert [i["name"] for i in amazon["items"][1:]] == ["phone charger"]
     assert blinkit["items"] == [{"name": "milk", "quantity": 2, "picked": False}]
 
@@ -95,8 +101,20 @@ def test_a_shopping_result_names_every_cart_it_fills(demo_root: Path) -> None:
         ("order eggs, bread and butter", "food"),
         ("paneer butter masala for 2", "food"),
         ("find me noise cancelling headphones under 5k", "shopping"),
+        ("get me a phone cover and atta from amazon", "shopping"),
+        ("order atta and dal from amazon", "food"),
+        ("order atta and dal from zepto", "food"),
+        ("I have paneer and rice, what can I cook?", "food"),
     ],
 )
 def test_mixed_lists_go_to_shopping(demo_root: Path, goal: str, role: str) -> None:
     api = TestClient(create_app(demo_root=demo_root), raise_server_exceptions=False)
     assert api.post("/route", json={"goal": goal}).json()["role_id"] == role
+
+
+def test_food_uses_the_grocery_store_the_goal_names(demo_root: Path) -> None:
+    api = TestClient(create_app(demo_root=demo_root), raise_server_exceptions=False)
+    created = api.post("/workflows/food", json={"goal": "order atta and dal from zepto"})
+    assert created.status_code == 201, created.text
+    sites = {t["inputs"].get("site") for t in created.json()["tasks"]} - {None}
+    assert sites == {"zepto"}

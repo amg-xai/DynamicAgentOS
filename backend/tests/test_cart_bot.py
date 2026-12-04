@@ -5,7 +5,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from agentos.adapters.cart_bot import FORBIDDEN_URL, NEEDS_YOU, CartItem, _asin, best_listing
+from agentos.adapters.cart_bot import (
+    FORBIDDEN_URL,
+    NEEDS_YOU,
+    CartItem,
+    _asin,
+    best_listing,
+    pick_listing,
+)
 from agentos.api.app import create_app
 
 
@@ -93,3 +100,16 @@ def test_your_cart_edits_decide_what_is_added() -> None:
     # Approved items keep their reviewed pick and link; added ones are searched by name.
     assert items[1].title == "Amul Taaza 500 ml" and items[1].url.startswith("https://blinkit")
     assert items[2].query == "Coriander leaves" and items[2].url is None
+
+
+def test_organic_results_beat_ads() -> None:
+    item = CartItem(name="boat earbuds", query="boat earbuds")
+    found = [
+        {"asin": "AD1", "title": "boAt Airdopes Prime 800D TWS Earbuds", "sponsored": True},
+        {"asin": "ORG", "title": "boAt Airdopes 219 Bluetooth Earbuds", "sponsored": False},
+    ]
+    assert pick_listing(item, found) == found[1]
+    # Only ads name the item: the ad is still better than nothing.
+    found[1]["title"] = "Phone cover"
+    assert pick_listing(item, found) == found[0]
+    assert pick_listing(CartItem(name="milk", query="milk"), found) is None

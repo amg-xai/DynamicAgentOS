@@ -137,6 +137,16 @@ def best_listing(item: CartItem, listings: list[str]) -> int | None:
     return max(scored)[2] if scored else None
 
 
+def pick_listing(item: CartItem, found: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The search result to add: the best organic match, or a sponsored (ad) one only when no
+    organic result names the item."""
+    for pool in ([f for f in found if not f.get("sponsored")], found):
+        index = best_listing(item, [str(f.get("title", "")) for f in pool])
+        if index is not None:
+            return pool[index]
+    return None
+
+
 # ------------------------------------------------------------------ the browser
 
 # Marks every store "Add" button and returns the text of the product card around it.
@@ -182,7 +192,12 @@ _MARK_PLUS = """
 _AMAZON_RESULTS = """
 () => [...document.querySelectorAll('[data-component-type="s-search-result"][data-asin]')]
   .filter(r => r.dataset.asin).slice(0, 20)
-  .map(r => ({asin: r.dataset.asin, title: (r.querySelector('h2') || {}).innerText || ''}))
+  .map(r => ({
+    asin: r.dataset.asin,
+    title: (r.querySelector('h2') || {}).innerText || '',
+    sponsored: !!r.querySelector('.puis-sponsored-label-text, .s-sponsored-label-text')
+      || /^\s*Sponsored/.test((r.querySelector('[data-cy="title-recipe"]') || {}).innerText || ''),
+  }))
 """
 
 
@@ -375,12 +390,12 @@ class CartBot:
         asin = _asin(item.url)
         if asin is None:
             self._go(page, _search_url("amazon_in", item.query), job)
-            found: list[dict[str, str]] = page.evaluate(_AMAZON_RESULTS)
-            index = best_listing(item, [f["title"] for f in found])
-            if index is None:
+            found: list[dict[str, Any]] = page.evaluate(_AMAZON_RESULTS)
+            chosen = pick_listing(item, found)
+            if chosen is None:
                 result.status, result.detail = "not_found", f"No listing for “{item.query}”"
                 return
-            asin = found[index]["asin"]
+            asin = str(chosen["asin"])
         self._go(page, f"https://www.amazon.in/dp/{asin}", job)
         title = page.locator("#productTitle").first.inner_text(timeout=10_000).strip()
         if item.quantity > 1 and page.locator("select#quantity").count():

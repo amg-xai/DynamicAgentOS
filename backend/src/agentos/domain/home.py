@@ -36,6 +36,7 @@ class Chore(Definition):
     name: Short
     every_days: int = Field(ge=1, le=365)
     last_done: date | None = None
+    once: bool = False  # a one-off job (a repair), not a recurring chore
 
 
 class Appliance(Definition):
@@ -79,6 +80,7 @@ class Reminder(Definition):
     due: date
     overdue: bool
     every_days: int = Field(ge=1, le=365)
+    once: bool = False
 
 
 class TasksOutput(Definition):

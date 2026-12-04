@@ -16,6 +16,19 @@ devices, tasks, maintenance (independent) -> energy + proposals + verification (
 
 \* Held only so proposals can later be staged; the mission itself changes nothing.
 
+## Just type it
+
+The goal itself fills in what the form leaves empty:
+
+- A repair ("my kitchen tap is leaking", "the fan is not working") becomes a one-off job
+  for today: `Fix: kitchen tap is leaking`.
+- Named chores ("do laundry and water the plants") are added with usual intervals.
+- "Chores" or "home tasks" with no saved list gives a usual weekly set, one new chore a day.
+- "Service the AC", "clean the chimney filter" add those appliances to the maintenance plan.
+
+Approving the plan adds the tasks to your Google Calendar from 09:00, one after another.
+A scheduled run puts the same calendar events in the action inbox for your approval.
+
 ## Safety layers
 
 1. **Allowlist** = the `home.allowed_entities` preference (visible, deletable). Proposals

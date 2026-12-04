@@ -214,6 +214,11 @@
                   ],
                   "default": null,
                   "title": "Last Done"
+                },
+                "once": {
+                  "default": false,
+                  "title": "Once",
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -262,6 +267,11 @@
                   "minimum": 1,
                   "title": "Every Days",
                   "type": "integer"
+                },
+                "once": {
+                  "default": false,
+                  "title": "Once",
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -633,6 +643,11 @@
                   "minimum": 1,
                   "title": "Every Days",
                   "type": "integer"
+                },
+                "once": {
+                  "default": false,
+                  "title": "Once",
+                  "type": "boolean"
                 }
               },
               "required": [

@@ -4,6 +4,7 @@ The allowlist is the `home.allowed_entities` preference (visible and deletable).
 device actions still need their own digest-bound approval and run as dry runs by default.
 """
 
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
@@ -26,6 +27,7 @@ from agentos.domain.home import (
 )
 from agentos.domain.missions import Mission, MissionStatus, StateConflict
 from agentos.services.execution import ExecutorRegistry
+from agentos.services.home_goal import appliances_from_goal, chores_from_goal
 from agentos.services.home_planning import compile_home
 from agentos.services.missions import MissionService
 from agentos.services.orchestration import Orchestrator
@@ -61,7 +63,7 @@ def allowlist(memory: WorkspaceStore) -> set[str]:
 def build_request(
     body: HomeWorkflowRequest, memory: WorkspaceStore, today: date, unattended: bool = False
 ) -> HomeRequest:
-    return HomeRequest.model_validate(
+    request = HomeRequest.model_validate(
         {
             "goal": body.goal,
             "today": today,
@@ -77,6 +79,17 @@ def build_request(
             "routine": body.routine,
             "tariff_per_kwh": body.tariff_per_kwh,
             "unattended": unattended,
+        }
+    )
+    # What the goal itself asks for ("my tap is leaking", "plan this week's chores").
+    chores = chores_from_goal(request.goal, today, request.chores)
+    appliances = appliances_from_goal(request.goal, request.appliances)
+    if not chores and not appliances:
+        return request
+    return request.model_copy(
+        update={
+            "chores": request.chores + tuple(chores),
+            "appliances": request.appliances + tuple(appliances),
         }
     )
 
@@ -118,6 +131,7 @@ class HomeLauncher:
         tools: ToolRegistry,
         notifier: Notifier,
         today: Any = date.today,
+        stage_followups: Callable[[Mission], int] | None = None,
     ) -> None:
         self.missions = missions
         self.repository = repository
@@ -128,6 +142,7 @@ class HomeLauncher:
         self.tools = tools
         self.notifier = notifier
         self.today = today
+        self.stage_followups = stage_followups  # chores and repairs, for the calendar
 
     async def create(self, standing: StandingMission, event: dict[str, Any] | None) -> str:
         goal = standing.goal.lower()
@@ -147,7 +162,15 @@ class HomeLauncher:
                 stage_proposal(
                     self.tools, self.registry, UserRole.OPERATOR, finished, proposal, allowed
                 )
-            if not output.proposals:
+            planned = self.stage_followups(finished) if self.stage_followups else 0
+            if planned:
+                self.notifier.notify(
+                    "Home routine",
+                    "Your chores and repairs are ready to add to your calendar: approve them "
+                    "in the action inbox.",
+                    mission_id=mission_id,
+                )
+            elif not output.proposals:
                 self.notifier.notify("Home routine", "Nothing to change.", mission_id=mission_id)
         return finished.status
 

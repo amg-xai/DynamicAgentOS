@@ -101,6 +101,10 @@ class IntegrationHttpClient:
                     raise IntegrationFailure("auth", f"{host} rejected the credentials")
                 if response.status_code in RETRY_STATUS:
                     category = "rate_limited" if response.status_code == 429 else "server_error"
+                elif response.status_code == 402:
+                    raise IntegrationFailure(
+                        "out_of_credits", f"{host}: no credits or quota left (402)"
+                    )
                 elif response.status_code >= 400:
                     raise IntegrationFailure(
                         "http_error", f"{host} returned {response.status_code}"

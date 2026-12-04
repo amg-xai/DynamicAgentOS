@@ -604,6 +604,8 @@ def create_app(
                 executors=bindings,
                 tools=tools,
                 notifier=autonomy_store,
+                # Created further down; looked up when a scheduled run finishes.
+                stage_followups=lambda mission: followup_runner.stage_for_review(mission),
             ),
         )
     try:

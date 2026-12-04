@@ -194,3 +194,32 @@ def test_writes_never_replay_cached_success(monkeypatch: pytest.MonkeyPatch) -> 
     provider.fail = True
     replay = asyncio.run(gw.call("search", {"query": "q"}))
     assert replay.source == "fixture" and replay.degraded
+
+
+def test_failed_live_calls_show_as_degraded_until_one_works(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    gw, provider = gateway(IntegrationMode.LIVE)
+    assert gw.health().status == "ready"
+    provider.fail = True
+    asyncio.run(gw.call("search", {"query": "q"}))
+    health = gw.health()
+    assert health.status == "degraded" and "timeout" in health.detail
+    provider.fail = False
+    asyncio.run(gw.call("search", {"query": "q"}))
+    assert gw.health().status == "ready"
+
+
+def test_out_of_credits_is_named() -> None:
+    async def no_sleep(_: float) -> None:
+        return None
+
+    def empty(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(402, json={"error": "Insufficient credits"})
+
+    client = IntegrationHttpClient(transport=httpx.MockTransport(empty), sleep=no_sleep)
+    with pytest.raises(IntegrationFailure) as caught:
+        asyncio.run(client.request_json("POST", "https://api.test/search"))
+    assert caught.value.category == "out_of_credits"
+    assert "credits" in str(caught.value)

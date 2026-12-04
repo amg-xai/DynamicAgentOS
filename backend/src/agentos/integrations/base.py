@@ -137,6 +137,7 @@ class IntegrationGateway:
     ) -> None:
         self.live = live
         self.id = live.id
+        self._last_failure: str | None = None  # why the latest live call failed
         self._mode = mode
         self._record = record
         self._ttl = cache_ttl_seconds
@@ -179,6 +180,15 @@ class IntegrationGateway:
                 + "; using fixtures until then.",
                 credentials=names,
             )
+        if self._last_failure is not None:
+            return ProviderHealth(
+                provider=self.id,
+                mode=mode,
+                status="degraded",
+                detail=f"The last live call failed ({self._last_failure}); "
+                + "showing samples or cached results until it works again.",
+                credentials=names,
+            )
         return ProviderHealth(
             provider=self.id,
             mode=mode,
@@ -210,9 +220,12 @@ class IntegrationGateway:
                 data = await self.live.call(operation, params)
             except IntegrationFailure as exc:
                 category = exc.category
+                self._last_failure = str(exc)
             except Exception:
                 category = "unexpected"
+                self._last_failure = "unexpected error"
             else:
+                self._last_failure = None
                 if operation in self._cacheable:
                     self._cache[_cache_key(operation, params)] = (self._clock(), data)
                 result = ProviderResult(data=data, mode=mode, source="live", degraded=False)

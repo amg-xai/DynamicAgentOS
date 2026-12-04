@@ -17,7 +17,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from fastapi import APIRouter
@@ -101,15 +101,23 @@ def _trip(mission: Mission, by_id: dict[str, Any]) -> list[FollowUp]:
 
 def _home(by_id: dict[str, Any], today: date) -> list[FollowUp]:
     events = []
+    used: dict[date, int] = {}  # chores on the same day go one after another, not on top
     for r in HomeTasks.model_validate(by_id["tasks"].outputs or {}).reminders:
         day = max(r.due, today)
+        slot = used.get(day, 0)
+        used[day] = slot + 1
+        start = datetime.combine(day, time(9, 0)) + timedelta(minutes=30 * slot)
         late = f" Overdue since {r.due:%d %b}." if r.due < today or r.overdue else ""
         events.append(
             {
                 "summary": r.title[:300],
-                "description": f"Chore planned by AgentOS, every {r.every_days} days.{late}",
-                "start": _local(day, time(9, 0)),
-                "end": _local(day, time(9, 30)),
+                "description": (
+                    f"One-off job planned by AgentOS.{late}"
+                    if r.once
+                    else f"Chore planned by AgentOS, every {r.every_days} days.{late}"
+                ),
+                "start": _local(day, start.time()),
+                "end": _local(day, (start + timedelta(minutes=30)).time()),
             }
         )
     for m in MaintenanceOutput.model_validate(by_id["maintenance"].outputs or {}).items:
@@ -223,6 +231,28 @@ class FollowUpRunner:
                 }
             )
         return {"mission_id": mission.id, "plan_digest": plan_digest(plans), "followups": items}
+
+    def stage_for_review(self, mission: Mission) -> int:
+        """A scheduled run has no result review: put its follow-ups in the action inbox, where
+        each still needs your approval before anything happens. Returns how many were added."""
+        added = 0
+        for plan, item in zip(
+            plan_followups(mission), self.view(mission)["followups"], strict=True
+        ):
+            agent = self.agent_for(mission, plan)
+            if item["action"] is not None or agent is None:
+                continue
+            self.tools.stage(
+                plan.tool_id,
+                agent,
+                self.role,
+                plan.inputs,
+                ExecutionContext(workspace_id="local", mission_id=mission.id, task_id=plan.task_id),
+                plan.summary,
+                post_review=True,
+            )
+            added += 1
+        return added
 
     async def run(self, mission: Mission, digest: str, actor: str = ACTOR) -> dict[str, Any]:
         """Do the follow-ups that were shown (by their digest), once the result is approved."""

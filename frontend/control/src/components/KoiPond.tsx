@@ -316,6 +316,8 @@ export default function KoiPond({
     let last = 0;
 
     const draw = (ms: number) => {
+      // Nothing to draw while the stage has no size (hidden or mid-unmount).
+      if (w < 2 || h < 2) return;
       const t = ms / 1000;
       back.clearRect(0, 0, w, h);
       front.clearRect(0, 0, w, h);

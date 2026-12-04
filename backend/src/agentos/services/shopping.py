@@ -28,6 +28,7 @@ from agentos.domain.shopping import (
     SearchOutput,
     ShoppingRequest,
 )
+from agentos.services.basket import GENERAL_STORE, split_items
 from agentos.services.untrusted import injection_flags, sanitise
 
 _BUDGET = re.compile(
@@ -73,6 +74,14 @@ def requirements(request: ShoppingRequest) -> RequirementsOutput:
     if budget is None and (budget := parse_budget(request.goal)) is not None:
         notes.append(f"Budget {budget:,.0f} {request.currency} taken from your goal.")
     query = request.query
+    things = split_items(request.goal) if query is None else []
+    if len(things) > 1:
+        # Several things named: research the main one; the rest go in their store's cart
+        # by name once you approve (shown on the result card).
+        main = next((t for t in things if t.store == GENERAL_STORE), things[0])
+        query = main.name
+        others = ", ".join(t.name for t in things if t is not main)
+        notes.append(f"Researched '{query}'; also going in your cart: {others}."[:300])
     if query is None:
         stripped = _BUDGET.sub(" ", request.goal)
         words = [w for w in re.split(r"[^\w-]+", _FILLER.sub(" ", stripped)) if w][:8]

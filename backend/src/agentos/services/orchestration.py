@@ -201,7 +201,8 @@ class Orchestrator:
                             action=TaskAction.FAIL,
                             error=exc.safe_message
                             if isinstance(exc, (StudyPlanningError, ThumbnailRenderingError))
-                            else f"Execution failed ({type(exc).__name__}); check configuration",
+                            else model_failure_text(exc)
+                            or f"Execution failed ({type(exc).__name__}); check configuration",
                         ),
                         actor,
                     )
@@ -499,3 +500,27 @@ class Orchestrator:
             if before.status != after.status
         )
         return self.repository.recover_claim(updated, claim.token, events)
+
+
+# Our own provider messages are fixed strings (never raw provider text, inputs or keys), so
+# they are safe to show, and say what to do next.
+_MODEL_HINTS = {
+    "Provider response was incomplete": "the model's reply was cut off at its length limit",
+    "Provider rate limit reached": "the provider's per-minute limit was reached; retry in a minute",
+    "Live acceptance request allowance is unavailable": (
+        "this role's model allowance is used up; double-click add-model-allowance.cmd"
+    ),
+    "Provider request deadline exceeded": "the model took too long to answer; retry",
+}
+
+
+def model_failure_text(exc: Exception) -> str | None:
+    from agentos.adapters.provider import ProviderFailure
+
+    if not isinstance(exc, ProviderFailure):
+        return None
+    message = str(exc.args[0]) if exc.args else ""
+    hint = _MODEL_HINTS.get(message)
+    if hint is None:
+        return f"Model call failed ({message[:120] or type(exc).__name__})"
+    return f"Model call failed: {hint}"

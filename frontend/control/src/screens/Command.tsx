@@ -9,6 +9,7 @@ import { useFeedback } from "@/lib/feedback";
 import { useDebounced } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
 import { go } from "@/lib/router";
+import { CALENDAR_ROLE_ID, openGoal } from "@/lib/openGoal";
 import { lookOf } from "@/roles";
 import { Button, StatusPill, timeAgo } from "@/ui";
 import KineticText from "@/components/KineticText";
@@ -138,10 +139,20 @@ function PromptBar() {
     }
     try {
       const routed = decision && debounced === text ? decision : await api.route(text);
-      notify({ kind: "info", title: `Routed to ${routed.role_name}`, body: "Check the details, then create the mission." });
-      go("roles", routed.role_id, { goal: text });
+      const next = await openGoal(routed, text);
+      notify({ kind: "info", title: `Routed to ${routed.role_name}`, body: routed.intent ? `Understood as: ${routed.intent.toLowerCase()}. ${next}` : next });
     } catch (e) {
-      notify({ kind: "error", title: "No role can take this goal yet", body: e instanceof Error ? e.message : String(e) });
+      setError(e instanceof Error ? e.message : String(e));
+      notify({ kind: "info", title: "Pick who should take this", body: "The goal was not recognised. Choose an agent below the prompt bar." });
+    }
+  };
+  const pickCalendar = async () => {
+    const text = goal.trim();
+    try {
+      const next = await openGoal({ role_id: CALENDAR_ROLE_ID, role_name: "Your calendar", score: 0, matched: [], intent: "A calendar event" }, text);
+      notify({ kind: "info", title: "Added for approval", body: next });
+    } catch (e) {
+      notify({ kind: "error", title: "Could not read an event", body: e instanceof Error ? e.message : String(e) });
     }
   };
   const example = deck.roles.flatMap((r) => r.examples.slice(0, 1)).slice(0, 4);
@@ -172,18 +183,38 @@ function PromptBar() {
       <div className="mt-3 min-h-12 px-2 text-sm" aria-live="polite">
         {decision && (
           <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center gap-2 text-slate-300">
-            Routes to
+            {decision.intent ? `${decision.intent} →` : "Routes to"}
             <span className="rounded-full px-2.5 py-0.5 font-semibold text-void" style={{ background: lookOf(decision.role_id).color }}>
               {decision.role_name}
             </span>
-            {decision.matched.length > 0 && (
-              <span className="text-slate-500">
-                matched {decision.matched.map((m) => `“${m}”`).join(", ")}
-              </span>
-            )}
           </motion.div>
         )}
-        {error && <div className="text-amber">{error}</div>}
+        {error && goal.trim() && (
+          // Never a dead end: when the goal is not recognised, pick who should take it.
+          <div className="space-y-2">
+            <div className="text-amber">Not sure which agent this is for. Pick one and your goal goes with it:</div>
+            <div className="flex flex-wrap gap-2">
+              {deck.roles.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => go("roles", r.id, { goal: goal.trim() })}
+                  className="rounded-full px-3 py-1 text-xs font-semibold text-void hover:brightness-110"
+                  style={{ background: lookOf(r.id).color }}
+                >
+                  {r.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => void pickCalendar()}
+                className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/20"
+              >
+                A calendar event
+              </button>
+            </div>
+          </div>
+        )}
         {!goal && example.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {example.map((e) => (

@@ -1,0 +1,41 @@
+# Render blueprint for AgentOS (see docs/deploy-server.md).
+# New → Blueprint → pick this repository. Render asks for each "sync: false" value;
+# type them in Render, never in this file.
+services:
+  - type: web
+    name: agentos
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # Free instances sleep and have no disk: schedules, phone approvals and your data
+    # would stop or be wiped. Starter is the smallest plan that keeps running.
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: agentos-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      # Sign-in password (12+ characters). Used once to create the stored, hashed sign-in.
+      - key: AGENTOS_ADMIN_PASSWORD
+        sync: false
+      # Optional: approve from your phone (a bot token from @BotFather).
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      # Model and Google: copy the same values from your local .env (leave unused ones empty).
+      - key: AGENTOS_MODEL_PROVIDER
+        sync: false
+      - key: AGENTOS_GROQ_MODEL
+        sync: false
+      - key: AGENTOS_ALLOW_LIVE_MODELS
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REFRESH_TOKEN
+        sync: false
+      # The public address defaults to Render's https://<name>.onrender.com.
+      # Set AGENTOS_PUBLIC_ORIGIN only if you add your own domain.

@@ -111,16 +111,28 @@ export function HoldButton({
   const raf = useRef(0);
   const timer = useRef(0);
   const fired = useRef(false);
+  // Let go too early and the button says so, instead of silently resetting.
+  const [tooShort, setTooShort] = useState(false);
+  const hint = useRef(0);
 
   const stop = () => {
+    const pressed = start.current !== null;
     cancelAnimationFrame(raf.current);
     window.clearTimeout(timer.current);
     start.current = null;
-    if (!fired.current) setProgress(0);
+    if (!fired.current) {
+      setProgress(0);
+      if (pressed) {
+        setTooShort(true);
+        window.clearTimeout(hint.current);
+        hint.current = window.setTimeout(() => setTooShort(false), 2500);
+      }
+    }
   };
   const begin = () => {
     if (disabled || start.current !== null) return;
     fired.current = false;
+    setTooShort(false);
     start.current = performance.now();
     // A timer decides (it keeps working when animation frames are throttled); frames only draw.
     timer.current = window.setTimeout(() => {
@@ -142,6 +154,7 @@ export function HoldButton({
     () => () => {
       cancelAnimationFrame(raf.current);
       window.clearTimeout(timer.current);
+      window.clearTimeout(hint.current);
     },
     [],
   );
@@ -171,7 +184,9 @@ export function HoldButton({
       )}
     >
       <span className="absolute inset-y-0 left-0 bg-white/60" style={{ width: `${progress * 100}%` }} aria-hidden />
-      <span className="relative">{progress > 0 && progress < 1 ? "Keep holding…" : children}</span>
+      <span className="relative">
+        {progress > 0 && progress < 1 ? "Keep holding…" : tooShort ? `Hold ${ms / 1000} s, until it fills` : children}
+      </span>
     </button>
   );
 }

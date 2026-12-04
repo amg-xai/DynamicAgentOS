@@ -3,6 +3,8 @@
 // Returns "" when the goal names none: the form then asks you to name it.
 
 const NOT_A_SUBJECT = /^(?:a|an|the|my|our|this|that|next|everything|all|it|week|weeks|month|day|days|exam|exams|study|studies|revision|plan|syllabus|for|\d.*)$/i;
+// "my study partner", "study group", "study schedule": study used as a noun, not a subject.
+const STUDY_NOUN = /^(?:partner|partners|buddy|buddies|group|groups|mate|mates|session|sessions|schedule|timetable|plan|plans|time|room|material|materials|notes|calendar|reminders?|break|breaks|hours?)$/i;
 
 const PATTERNS: RegExp[] = [
   // "plan my Deep learning study", "plan the DBMS revision"
@@ -22,7 +24,7 @@ export function subjectFromGoal(goal: string): string {
     // Drop leading filler ("my", "the", "an") the pattern let through.
     const words = match[1].trim().split(/\s+/).filter((w, i, all) => !(i < all.length - 1 && /^(?:my|the|our|a|an|for)$/i.test(w)));
     const name = words.join(" ").replace(/[^\w&+.\- ]/g, "").trim();
-    if (!name || name.length > 40 || words.length > 4 || words.every((w) => NOT_A_SUBJECT.test(w))) continue;
+    if (!name || name.length > 40 || words.length > 4 || words.every((w) => NOT_A_SUBJECT.test(w)) || STUDY_NOUN.test(words[0])) continue;
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
   return "";

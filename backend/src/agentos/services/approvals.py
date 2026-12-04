@@ -14,6 +14,11 @@ from agentos.domain.missions import Mission, NewEvent, StateConflict, Task, Task
 from agentos.services.missions import refresh_dependencies
 from agentos.services.runtime import ArtifactStorage, RuntimeRepository
 
+OUTDATED_EVIDENCE = (
+    "This result was made by an older version of AgentOS and its review documents no longer"
+    " match. Deny it and plan the goal again"
+)
+
 
 class ApprovalService:
     def __init__(self, repository: RuntimeRepository, artifacts: ArtifactStorage) -> None:
@@ -101,6 +106,19 @@ class ApprovalService:
                 )
         return self.repository.save(updated, mission.version, events, decision=decision)
 
+    def problem(self, approval_id: str) -> str | None:
+        """Why this pending approval could not be approved now, or None (read only)."""
+        approval = self.repository.approval(approval_id)
+        mission = self.repository.get(approval.mission_id)
+        task = next((t for t in mission.tasks if t.id == approval.task_id), None)
+        if approval.status != ApprovalStatus.PENDING or task is None:
+            return "Already decided"
+        try:
+            self.validate_evidence(mission, task)
+        except StateConflict as exc:
+            return str(exc)
+        return None
+
     def validate_evidence(self, mission: Mission, task: Task) -> None:
         """Verify exact review evidence without deciding, rerunning or mutating it."""
         for artifact_id in task.artifact_refs:
@@ -120,7 +138,9 @@ class ApprovalService:
                 for ref in task.artifact_refs
             }
             if len(task.artifact_refs) != len(expected) or actual != expected:
-                raise StateConflict("Review evidence does not match its contract")
+                # Usually an older AgentOS wrote this result's documents; approving them
+                # would approve something today's code does not produce.
+                raise StateConflict(OUTDATED_EVIDENCE)
             return
         from agentos.services.creator import (
             creator_review_evidence,

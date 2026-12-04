@@ -19,6 +19,7 @@ from agentos.domain.autonomy import (
     DailyTrigger,
     EventTrigger,
     IntervalTrigger,
+    OnceTrigger,
     StandingMission,
     StandingMissionCreate,
     StandingMissionUpdate,
@@ -56,6 +57,11 @@ class StandingStore(Protocol):
     ) -> object: ...
 
 
+def _aware(moment: datetime) -> datetime:
+    """A time without a timezone is local wall-clock time."""
+    return moment if moment.tzinfo is not None else moment.astimezone()
+
+
 def is_due(standing: StandingMission, now: datetime) -> bool:
     """Pure schedule check. `now` is timezone-aware; daily times use local wall-clock."""
     trigger = standing.trigger
@@ -64,6 +70,9 @@ def is_due(standing: StandingMission, now: datetime) -> bool:
     last = standing.last_run_at
     if isinstance(trigger, IntervalTrigger):
         return last is None or now - last >= timedelta(minutes=trigger.every_minutes)
+    if isinstance(trigger, OnceTrigger):
+        at = _aware(trigger.at)
+        return last is None and at <= now < at + timedelta(hours=6)
     assert isinstance(trigger, DailyTrigger)
     local = now.astimezone()
     if local.weekday() not in trigger.weekdays:
@@ -85,6 +94,11 @@ def next_run_at(standing: StandingMission, now: datetime) -> datetime | None:
     last = standing.last_run_at
     if isinstance(trigger, IntervalTrigger):
         return now if last is None else max(now, last + timedelta(minutes=trigger.every_minutes))
+    if isinstance(trigger, OnceTrigger):
+        at = _aware(trigger.at)
+        if last is not None or at + timedelta(hours=6) <= now:
+            return None  # done, or its window passed
+        return max(at, now)
     assert isinstance(trigger, DailyTrigger)
     local = now.astimezone()
     for days in range(8):

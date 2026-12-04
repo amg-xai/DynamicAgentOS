@@ -24,6 +24,7 @@ const Integrations = lazy(() => import("@/screens/Integrations"));
 const Memory = lazy(() => import("@/screens/Memory"));
 const Help = lazy(() => import("@/screens/Help"));
 const AssistantPanel = lazy(() => import("@/assistant/Panel"));
+const CartBotPanel = lazy(() => import("@/components/CartBotPanel"));
 
 const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -306,6 +307,7 @@ function Shell() {
       <Toasts />
       <Suspense fallback={null}>
         <AssistantPanel />
+        <CartBotPanel />
       </Suspense>
     </div>
   );

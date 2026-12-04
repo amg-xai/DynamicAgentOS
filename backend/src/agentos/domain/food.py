@@ -29,7 +29,8 @@ AUTO_SITE = "auto"  # compare the grocery stores for this cart and use the best
 
 class FoodRequest(Definition):
     goal: str = Field(min_length=1, max_length=2000)
-    ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
+    # Empty: you have nothing, so everything the dish needs is bought.
+    ingredients: tuple[IngredientText, ...] = Field(default=(), max_length=30)
     servings: int = Field(default=2, ge=1, le=12)
     diet: Diet = "veg"
     budget_max: float | None = Field(default=None, gt=0, le=1_000_000)

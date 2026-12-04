@@ -131,6 +131,13 @@ class DailyTrigger(Definition):
     weekdays: tuple[Weekday, ...] = Field(default=(0, 1, 2, 3, 4, 5, 6), min_length=1)
 
 
+class OnceTrigger(Definition):
+    """Run one time, at (or within 6 hours after) this moment; then it is done."""
+
+    kind: Literal["once"] = "once"
+    at: datetime
+
+
 class EventTrigger(Definition):
     """Fired by the API or a signed webhook (for example from n8n)."""
 
@@ -138,7 +145,9 @@ class EventTrigger(Definition):
     event: Identifier
 
 
-Trigger = Annotated[IntervalTrigger | DailyTrigger | EventTrigger, Field(discriminator="kind")]
+Trigger = Annotated[
+    IntervalTrigger | DailyTrigger | OnceTrigger | EventTrigger, Field(discriminator="kind")
+]
 
 
 class StandingMissionCreate(Definition):

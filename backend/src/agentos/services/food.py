@@ -186,9 +186,39 @@ def _main(dish: Dish) -> list[str]:
     return [n for n, _, _ in dish.ingredients if not catalogue().ingredients[n].staple]
 
 
+# Words that do not tell dishes apart ("rice", "curry"), and short names people use for a dish.
+_GENERIC = {"masala", "curry", "rice", "veg", "vegetable", "kanda", "rava", "jain", "chawal"}
+_ALIASES = {"dal": "dal_tadka", "rajma": "rajma_chawal", "omelette": "masala_omelette"}
+
+
+def _tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z]+", text.casefold())
+    return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in words}
+
+
+def dish_in_goal(goal: str, diet: Diet, exclude: Iterable[str]) -> str | None:
+    """The catalogue dish your goal names ("make paneer butter masala"), if it fits your diet."""
+    words = _tokens(goal)
+    exclude = tuple(exclude)
+    best: tuple[int, str] | None = None
+    for dish in catalogue().dishes:
+        name = _tokens(dish.name)
+        key = (name - _GENERIC) or name
+        if key <= words and eligible(dish, diet, exclude):
+            if best is None or len(key) > best[0]:  # the most specific name wins
+                best = (len(key), dish.id)
+    if best:
+        return best[1]
+    for word, dish_id in _ALIASES.items():
+        if word in words and eligible(catalogue().dish(dish_id), diet, exclude):
+            return dish_id
+    return None
+
+
 def suggest(
     items: Iterable[PantryItem], diet: Diet, exclude: Iterable[str]
 ) -> tuple[Suggestion, ...]:
+    """Dishes that use what you have; with nothing at home, the simplest dishes (buy it all)."""
     have = {item.name for item in items}
     exclude = tuple(exclude)
     ranked = []
@@ -197,7 +227,7 @@ def suggest(
             continue
         main = _main(dish)
         uses = [n for n in main if n in have]
-        if not uses:
+        if have and not uses:
             continue
         ranked.append(
             Suggestion(
@@ -209,7 +239,8 @@ def suggest(
             )
         )
     # Most of *your* ingredients first, then the fewest to buy, then coverage.
-    ranked.sort(key=lambda s: (-len(s.uses), len(s.missing), -s.score, s.name))
+    minutes = {d.id: d.minutes for d in catalogue().dishes}
+    ranked.sort(key=lambda s: (-len(s.uses), len(s.missing), -s.score, minutes[s.dish_id], s.name))
     return tuple(ranked[:MAX_SUGGESTIONS])
 
 
@@ -263,7 +294,7 @@ def choose(
         dish = catalogue().dish(suggestions[0].dish_id)
         chosen_by = "top_match"
     else:
-        raise ValueError("No dish in the catalogue uses these ingredients with your diet")
+        raise ValueError("No dish in the catalogue fits these ingredients and your diet")
     return suggestions, chosen_by, plan_dish(dish, servings, (i.name for i in items))
 
 

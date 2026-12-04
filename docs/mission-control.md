@@ -180,3 +180,65 @@ backend, existing three-role execution/approval services and injected embeddings
 It checks pending-artifact exclusion, all-profile source inspection, persistent
 index restart and unchanged original project files. It supplements the existing
 role journeys rather than replacing real-model acceptance.
+
+## How a typed goal finds its role
+
+The prompt bar (Command and Deck) first works out what you mean, then picks the role: "order
+milk, eggs and bread" is *buying groceries* (Food), "buy wireless earbuds" is *choosing a
+product* (Shopping), "triage my inbox and draft mails" is *handling email* (Mail), "remind me
+to water the plants" is *a home reminder* (Home), "I have a maths test tomorrow" is *preparing
+for a test* (Student). The understood intent is shown next to the role before you launch. An
+intent outweighs single keywords (so "buy atta and dal" is Food, not Shopping), and plurals
+match ("mails", "groceries"). A single calendar event ("dentist friday 5pm", "put my holiday on the
+calendar") goes to **Your calendar** instead of a role: AgentOS reads the date, time and
+length from the goal (a missing time is set to 10:00 and said so), records it as a one-step
+mission and stages one `calendar_create_event` action in Approvals. Google Calendar changes
+only after you hold to approve it.
+
+Everyday phrasings are covered: dish names alone ("biryani for 6"), Hinglish ("kuch khane ko
+banao"), places with days or a budget ("manali 5 days budget 25000"), gifts, home repairs and
+time blocks ("block 2 hours tomorrow for gym"). `backend/tests/test_routing_phrasings.py` lists
+them; add a line whenever a real goal is misrouted. A goal still not recognised is never a
+dead end: the prompt bar offers every role (and "A calendar event") as a button, and the goal
+goes with the one you pick.
+
+The role's form then starts from what the goal states (`lib/goalDetails.ts`): people or
+servings ("for 4", "2 logo ke liye", "family of 5"), budget ("under 2000", "25k", "1.5 lakh"),
+trip length ("5 days", "2 nights", "weekend"), destination, start ("next weekend", "in
+january"), grocery store ("from zepto") and diet (chicken or egg means non-veg). Routing is deterministic
+(`backend/src/agentos/services/routing.py`); no model is called.
+
+## Send a new email from a goal
+
+Type a goal with one email address in it and what the email should say:
+
+- `email riya@example.com asking to move our meeting to Friday 4pm`
+- `send a mail to hr@company.in that I will be on leave on Monday`
+
+AgentOS writes the email (subject and body) and opens Approvals, where the card shows the
+exact To, Subject and Body. Nothing is sent until you hold to approve; deny to drop it.
+
+- **Who writes it.** The cloud model writes it from your words, using the Mail share of the
+  model allowance. With no Mail share left (or no model), a plain email is written from your
+  words and the card says "written without the AI model". To add a Mail share, re-provision the
+  allowance with `python -m agentos cloud-model` (backend stopped).
+- **Rules for the writer.** It says only what your goal says; it never invents dates, prices,
+  names or attachments, and a draft with `[placeholders]` is replaced by the plain email.
+- **One recipient per goal.** Name one address; send a second goal for the next person.
+- **Reading is not sending.** "summarise emails from boss@company.com" still goes to the
+  Email & Task Manager, not to a new email.
+- **Sending needs Gmail's send permission.** If approval reports that Gmail would not let
+  AgentOS send, stop the backend and run `python -m agentos google-auth --allow-send --save`.
+- **Edit before sending.** Every waiting email card has an Edit button: change the To address,
+  the Subject or the Body, then Save changes. The edited email replaces the old one (which is
+  denied and can never be sent) and waits for your hold-to-approve again. A sent email cannot
+  be changed or recalled.
+
+## One approval, then the agent acts
+
+For Trip, Home and Mail triage results the card lists "Approving will do this for you": the
+exact actions computed from the reviewed outputs (every itinerary stop or chore on your
+Google Calendar; every drafted reply sent in its thread, and meetings from email added).
+Holding to approve approves the result and those actions together; the card sends back the
+plan's digest, so a changed plan is refused. Replies to newsletters, alerts and no-reply
+senders are never sent, nothing is booked or paid, and each action runs once.

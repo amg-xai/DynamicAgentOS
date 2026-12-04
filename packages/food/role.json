@@ -4,7 +4,7 @@
   "role": {
     "id": "food",
     "name": "Food & Groceries",
-    "description": "Tell it what you have: it suggests dishes, works out what is missing, prices it and hands you search links on your grocery site (Blinkit, Zepto, BigBasket). It never orders: you open the links and check out yourself.",
+    "description": "Name a dish or tell it what you have (or nothing): it plans the meal, works out what to buy and prices it on your grocery site (Blinkit, Zepto, BigBasket). After you approve, it adds the items to your cart; you only check out.",
     "agents": [
       "food_pantry",
       "food_chef",

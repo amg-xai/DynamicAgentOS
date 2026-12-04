@@ -265,6 +265,8 @@ def test_food_journey_offline(demo_root: Path) -> None:
     assert links["site"] == "zepto" and len(links["items"]) == 2
 
     (approval,) = api.get(f"/missions/{mission['id']}/approvals").json()
+    check = api.get(f"/approvals/{approval['id']}/check").json()
+    assert check == {"approvable": True, "problem": None}
     done = api.post(
         f"/approvals/{approval['id']}/decision",
         json={
@@ -275,6 +277,7 @@ def test_food_journey_offline(demo_root: Path) -> None:
     ).json()
     assert done["status"] == "COMPLETED"
     assert api.get(f"/actions?mission_id={mission['id']}").json() == []  # nothing staged
+    assert api.get(f"/approvals/{approval['id']}/check").json()["problem"] == "Already decided"
 
 
 def test_bad_requests_fail_before_planning(demo_root: Path) -> None:
@@ -287,6 +290,20 @@ def test_bad_requests_fail_before_planning(demo_root: Path) -> None:
     viewer = client(demo_root, UserRole.VIEWER)
     assert viewer.post("/workflows/food", json=BODY).status_code == 403
     assert viewer.post("/workflows/food/suggest", json={"ingredients": ["rice"]}).status_code == 200
+
+
+def test_with_nothing_at_home_the_goal_dish_is_bought_whole(demo_root: Path) -> None:
+    api = client(demo_root)
+    body = {"goal": "Paneer butter masala for 2", "ingredients": [], "site": "blinkit"}
+    suggested = api.post("/workflows/food/suggest", json={"goal": body["goal"]}).json()
+    assert suggested["suggestions"][0]["dish_id"] == "paneer_butter_masala"
+    mission = api.post("/workflows/food", json=body).json()
+    mission = api.post(f"/missions/{mission['id']}/run", json={"expected_version": 1}).json()
+    by_id = {t["id"]: t for t in mission["tasks"]}
+    assert by_id["recipes"]["outputs"]["dish"]["dish_id"] == "paneer_butter_masala"
+    bought = {line["name"] for line in by_id["cart"]["outputs"]["lines"]}
+    needed = {n["name"] for n in by_id["recipes"]["outputs"]["dish"]["needs"] if not n["staple"]}
+    assert bought == needed and "paneer" in bought  # everything, since you have nothing
 
 
 def test_contract_rejects_a_tampered_plan(demo_root: Path) -> None:

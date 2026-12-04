@@ -48,3 +48,10 @@ at or below the target. `DELETE /workflows/shopping/watch/{id}` removes both.
 
 Status: offline behaviour is tested; live SerpAPI/Tavily results and real-world ranking
 quality are not yet validated.
+
+## Amazon cart link
+
+When the approved top pick is an Amazon product, approving opens Amazon's own add-to-cart
+link (`/gp/aws/cart/add.html?ASIN.1=…&Quantity.1=…`) instead of the product page. Amazon
+asks you to confirm, the product lands in your cart, and checkout stays yours. No bot drives
+the store for this.

@@ -13,6 +13,8 @@ describe("the subject a study goal names", () => {
   it("returns nothing when no subject is named", () => {
     expect(subjectFromGoal("Exam in 20 days: plan everything")).toBe("");
     expect(subjectFromGoal("Plan my exam revision")).toBe("");
+    expect(subjectFromGoal("Exam in 20 days: schedule, calendar, reminders and email my study partner.")).toBe("");
+    expect(subjectFromGoal("Set up a study group and a study schedule")).toBe("");
     expect(subjectFromGoal("")).toBe("");
   });
 });

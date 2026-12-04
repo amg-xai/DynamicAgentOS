@@ -1,4 +1,4 @@
-// Ingredients named in a typed goal ("I have 4 eggs, 2 tomatoes and some palak"), matched on
+// Ingredients you say you have in a typed goal ("I have 4 eggs, 2 tomatoes and some palak"), matched on
 // the Chef's catalogue names and local aliases, so the Food form starts from what you said
 // instead of sample values. Quantities written just before a name are kept ("200 g paneer").
 // Each item is returned under its catalogue name, which the pantry parser always understands.
@@ -11,8 +11,23 @@ export interface CatalogueIngredient {
 const UNIT = "kgs?|g|gms?|grams?|l|ml|litres?|liters?|pcs?|pieces?";
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export function ingredientsFromGoal(goal: string, catalogue: CatalogueIngredient[]): string[] {
+// Only what you say you HAVE is your pantry: "I have 4 eggs", "cook with paneer", "using rice".
+// A dish you want ("paneer butter masala for 2", "order milk") names things to buy, not to skip.
+const HAVE = /\b(?:i have|i've got|i got|we have|have got|got some|with|using|left ?over|leftover)\b([^.?!;]*)/g;
+const WANT =
+  /\b(?:make|cook|prepare|want|order|buy|get|need|recipe|tonight|dinner|lunch|breakfast|for \d+|for (?:two|three|four|me|us)|masala|curry|pulao|biryani|paratha|bhurji|tadka|fried rice|khichdi|dosa|poha|upma|omelette|chawal)\b/;
+
+/** The part of a goal that lists what you have, or the whole goal if it is just a list. */
+function pantryText(goal: string): string {
   const text = goal.toLowerCase();
+  const have = [...text.matchAll(HAVE)].map((m) => m[1]).join(" , ");
+  if (have.trim()) return have;
+  return WANT.test(text) ? "" : text;
+}
+
+export function ingredientsFromGoal(goal: string, catalogue: CatalogueIngredient[]): string[] {
+  const text = pantryText(goal);
+  if (!text.trim()) return [];
   // Longest names first, so "spring onion" claims its words before "onion" can.
   const terms = catalogue
     .flatMap((item) => [item.display, ...item.aliases].map((term) => ({ item, term: term.toLowerCase() })))

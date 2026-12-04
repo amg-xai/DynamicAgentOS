@@ -28,7 +28,9 @@ DEFAULT_SITE = AUTO_SITE  # no store chosen or saved: compare and pick the best
 
 
 class SuggestRequest(Definition):
-    ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
+    goal: str = Field(default="", max_length=2000)  # a dish it names is suggested first
+    # Empty: you have nothing, so everything the dish needs is bought.
+    ingredients: tuple[IngredientText, ...] = Field(default=(), max_length=30)
     diet: Diet = "veg"
     exclude: tuple[Keyword, ...] = Field(default=(), max_length=10)
 
@@ -49,7 +51,8 @@ class IngredientOption(Definition):
 
 class FoodWorkflowRequest(Definition):
     goal: str = Field(default="Plan a meal from what I have", min_length=1, max_length=2000)
-    ingredients: tuple[IngredientText, ...] = Field(min_length=1, max_length=30)
+    # Empty: you have nothing, so everything the dish needs is bought.
+    ingredients: tuple[IngredientText, ...] = Field(default=(), max_length=30)
     servings: int = Field(default=2, ge=1, le=12)
     diet: Diet = "veg"
     budget_max: float | None = Field(default=None, gt=0, le=1_000_000)
@@ -96,6 +99,24 @@ def food_router(
         """Read-only: what you have and the dishes it can make, so you can pick one."""
         pantry = food.parse_pantry(request.ingredients)
         suggestions = food.suggest(pantry.items, request.diet, request.exclude)
+        named = food.dish_in_goal(request.goal, request.diet, request.exclude)
+        if named and all(s.dish_id != named for s in suggestions):
+            dish = food.catalogue().dish(named)
+            have = {i.name for i in pantry.items}
+            main = [n for n, _, _ in dish.ingredients if not food.catalogue().ingredients[n].staple]
+            uses = tuple(n for n in main if n in have)
+            suggestions = (
+                Suggestion(
+                    dish_id=dish.id,
+                    name=dish.name,
+                    uses=uses,
+                    missing=tuple(n for n in main if n not in have),
+                    score=round(100 * len(uses) / max(1, len(main))),
+                ),
+                *suggestions,
+            )
+        elif named:
+            suggestions = tuple(sorted(suggestions, key=lambda s: s.dish_id != named))
         ids = {i.name for i in pantry.items} | {
             n for s in suggestions for n in (*s.uses, *s.missing)
         }
@@ -117,7 +138,11 @@ def food_router(
             if site.category != "grocery":
                 raise HTTPException(422, f"{site.name} is not a grocery site")
             site_id = site.id
-        request = FoodRequest.model_validate(body.model_dump() | {"site": site_id})
+        # The dish your goal names ("paneer butter masala tonight") is the one planned.
+        dish_id = body.dish_id or food.dish_in_goal(body.goal, body.diet, body.exclude)
+        request = FoodRequest.model_validate(
+            body.model_dump() | {"site": site_id, "dish_id": dish_id}
+        )
         try:
             check_request(request)
         except ValueError as exc:

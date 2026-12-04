@@ -155,6 +155,17 @@ def test_comfortable_plan_covers_everything_with_spaced_revision() -> None:
         assert all((subject.exam_date - s.date).days <= 3 for s in revisions)
 
 
+def test_a_plan_starts_now_and_is_spread_to_the_exam() -> None:
+    """Sessions begin within days of the start, not bunched in the last days before the exam."""
+    one = (
+        Subject(id="dl", name="DL", exam_date=START + timedelta(days=20), difficulty=3, weight=3),
+    )
+    sessions = plan(one, SchedulerSettings(start_date=START)).timetable.sessions
+    days = sorted({s.date for s in sessions})
+    assert (days[0] - START).days <= 2
+    assert max((b - a).days for a, b in zip(days, days[1:], strict=False)) <= 3
+
+
 def test_short_time_is_reported_honestly_and_still_uses_time() -> None:
     items = subjects()
     output = plan(items, SchedulerSettings(start_date=date(2026, 12, 10), daily_hours=(1,) * 7))

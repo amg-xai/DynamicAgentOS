@@ -27,8 +27,10 @@ def test_route_goal(demo_root: Path) -> None:
     assert api.post("/route", json={"goal": "Fix the failing test"}).json()["role_id"] == (
         "developer"
     )
-    rejected = api.post("/route", json={"goal": "Water my plants"})
+    rejected = api.post("/route", json={"goal": "Tell me a joke"})
     assert rejected.status_code == 422 and "Unsupported goal" in rejected.json()["detail"]
+    groceries = api.post("/route", json={"goal": "Order milk, eggs and bread"}).json()
+    assert groceries["role_id"] == "food" and groceries["intent"] == "Buying groceries"
 
 
 def test_tools_expose_tiers(demo_root: Path) -> None:

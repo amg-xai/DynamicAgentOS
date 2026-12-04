@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { Mission, Site } from "@/api";
 import { Button } from "@/ui";
+import { fillsCart, loadCartBot, startCartBot, useCartRun } from "@/lib/cartBot";
 import { cartOf, loadRun, openInStoreTab, safeStoreUrl, saveRun, type CartLineView, type PickView } from "./shopping";
 
 const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
@@ -71,6 +72,13 @@ export function ShoppingRun({ mission, sites, highlight }: { mission: Mission; s
   const store = sites.find((s) => s.id === cart.site)?.name ?? cart.site ?? "your store";
   const [run, setRun] = useState(() => loadRun(mission.id));
   const [copied, setCopied] = useState<string | null>(null);
+  const approved = mission.status === "COMPLETED";
+  const [canFill, setCanFill] = useState(() => approved && fillsCart(mission));
+  useEffect(() => {
+    void loadCartBot().then(() => setCanFill(approved && fillsCart(mission)));
+  }, [approved, mission]);
+  const bot = useCartRun();
+  const botBusy = !!bot && bot.state !== "done" && bot.state !== "failed";
   useEffect(() => saveRun(mission.id, run), [mission.id, run]);
   const key = (l: CartLineView) => l.name ?? l.display;
   const done = lines.filter((l) => run[key(l)] === "got").length;
@@ -105,6 +113,19 @@ export function ShoppingRun({ mission, sites, highlight }: { mission: Mission; s
   };
 
   if (!lines.length) return <div className="text-sm text-slate-500">Nothing to buy: you have everything this dish needs.</div>;
+  if (canFill) {
+    // The cart bot does the shopping: one press, then you only check out.
+    return (
+      <div className={`flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1 ${highlight ? "bg-amber/[0.06] ring-amber/40" : "bg-white/[0.03] ring-white/5"}`}>
+        <div className="min-w-0 flex-1 text-sm text-slate-300">
+          {lines.length} item{lines.length === 1 ? "" : "s"} for your {store} cart. AgentOS adds them; you check out.
+        </div>
+        <Button variant="primary" className="px-4 py-2 text-xs" disabled={botBusy} onClick={() => void startCartBot(mission)}>
+          {botBusy ? "Adding…" : `Add all to my ${store} cart`}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className={`rounded-xl p-3 ring-1 ${highlight ? "bg-amber/[0.06] ring-amber/40" : "bg-white/[0.03] ring-white/5"}`}>
       <div className="flex flex-wrap items-center gap-3">

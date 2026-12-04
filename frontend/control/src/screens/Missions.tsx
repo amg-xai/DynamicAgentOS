@@ -133,12 +133,6 @@ function FollowUps({ mission }: { mission: Mission }) {
   // Actions already staged from this mission (denied/failed ones may be staged again).
   const existing = useApi(() => get<ActionApproval[]>(`/actions?mission_id=${mission.id}`), [mission.id]);
   const artifacts = useApi(() => api.artifacts(mission.id), [mission.id]);
-  // Assisted browsing (driving your browser to fill the cart) is gated per site; show why not.
-  const cartSite = mission.tasks.find((t) => t.id === "cart")?.outputs?.site as string | undefined;
-  const assisted = useApi(
-    () => (cartSite ? get<{ available: boolean; reason: string }>(`/sites/${cartSite}/assisted`) : Promise.resolve(null)),
-    [cartSite],
-  );
   if (mission.status !== "COMPLETED") return null;
   const live = (existing.data ?? []).filter((a) => a.status !== "DENIED" && a.status !== "FAILED");
   const has = (tool: string, match: (inputs: Record<string, unknown>) => boolean) => live.some((a) => a.tool_id === tool && match(a.inputs));
@@ -228,12 +222,6 @@ function FollowUps({ mission }: { mission: Mission }) {
       <div className="space-y-3 text-sm">
         <StoreComparison mission={mission} sites={deck.sites} />
         <ShoppingRun mission={mission} sites={deck.sites} highlight={shopping} />
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/5">
-          <Button disabled title={assisted.data?.reason}>
-            Build cart in your browser
-          </Button>
-          <span className="text-xs text-slate-400">{assisted.data?.reason ?? "Checking whether this site allows automation…"}</span>
-        </div>
       </div>
     );
   } else if (mission.planning?.contract === "exam_prep_v1" || mission.planning?.contract === "study_schedule_v1") {

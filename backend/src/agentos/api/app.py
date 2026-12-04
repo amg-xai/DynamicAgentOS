@@ -6,6 +6,7 @@ import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -15,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agentos.adapters.artifacts import ArtifactStore
 from agentos.adapters.autonomy_store import SQLiteAutonomyStore
+from agentos.adapters.cart_bot import STORE_NAMES, CartBot
 from agentos.adapters.creator import CREATOR_DEMO_GOAL, CreatorDemoGenerator, CreatorExecutor
 from agentos.adapters.demo import (
     DEMO_GOAL,
@@ -51,11 +53,17 @@ from agentos.adapters.trip import TripExecutor
 from agentos.adapters.workspace import WorkspaceStore
 from agentos.api.assistant import assistant_router
 from agentos.api.autonomy import autonomy_router, client_actor
+from agentos.api.calendar import CALENDAR_ROLE_ID, calendar_router
+from agentos.api.cart import cart_plan, cart_router, fill_carts, fills_carts
+from agentos.api.compose import compose_router
 from agentos.api.exam_prep import exam_prep_router
+from agentos.api.followups import FollowUpRunner, followups_router
 from agentos.api.food import food_router
 from agentos.api.home import HomeLauncher, home_router
 from agentos.api.home import allowlist as home_allowlist
+from agentos.api.login import Auth, install_login, public_origin
 from agentos.api.mail import MailLauncher, mail_router
+from agentos.api.phone import PhoneBridge, PhoneState, bot_token, phone_router
 from agentos.api.scheduler import SchedulerLauncher, scheduler_router
 from agentos.api.shopping import ShoppingLauncher, shopping_router
 from agentos.api.sites import preferred_site, sites_router
@@ -134,7 +142,7 @@ from agentos.services.planning import (
 from agentos.services.progress import MissionProgress, ProgressService
 from agentos.services.registry import AgentRegistry
 from agentos.services.revisions import PatchRevisionService
-from agentos.services.routing import route_goal
+from agentos.services.routing import COMPOSE_ROLE_ID, route_goal
 from agentos.services.scheduler_planning import scheduler_agents, scheduler_kind
 from agentos.services.shopping_planning import shop_agents, shop_kind
 from agentos.services.standing import StandingMissionService
@@ -648,6 +656,72 @@ def create_app(
             ),
         )
     approvals = ApprovalService(repository, storage)
+    # The cart bot keeps its browser profile (your store sign-ins) beside the mission store.
+    cart_bot = CartBot(repository.path.parent / "browser-profile")
+    followup_runner = FollowUpRunner(
+        role=role, registry=catalog, tools=tools, actions=autonomy_store
+    )
+
+    def what_approving_does(mission: Mission) -> list[str]:
+        """One line per thing approving this result does next (for the phone message)."""
+        lines = [str(f["summary"]) for f in followup_runner.view(mission)["followups"]]
+        if fills_carts(mission):
+            with contextlib.suppress(StateConflict, KeyError, ValueError):
+                for site, items in cart_plan(mission):
+                    names = ", ".join(i.name for i in items)
+                    lines.append(f"Fill your {STORE_NAMES.get(site, site)} cart: {names}")
+        return lines
+
+    async def after_phone_approval(mission: Mission) -> str:
+        """What the app does after you approve, done by the server for a phone approval."""
+        done: list[str] = []
+        view = followup_runner.view(mission)
+        if view["followups"]:
+            try:
+                result = await followup_runner.run(mission, view["plan_digest"], actor="telegram")
+                ok = [
+                    f["summary"]
+                    for f in result["followups"]
+                    if (f["action"] or {}).get("status") == "EXECUTED"
+                ]
+                bad = [
+                    f["summary"]
+                    for f in result["followups"]
+                    if (f["action"] or {}).get("status") == "FAILED"
+                ]
+                done += [f"Done: {s}." for s in ok] + [f"Failed: {s}." for s in bad]
+            except StateConflict as exc:
+                done.append(f"Follow-ups not run: {exc}.")
+        if fills_carts(mission):
+            try:
+                runs = fill_carts(mission, cart_bot, demo=demo_root is not None)
+                stores = " and ".join(STORE_NAMES.get(r["site"], r["site"]) for r in runs)
+                done.append(f"Filling your {stores} cart in AgentOS's browser window on the PC.")
+            except (StateConflict, RuntimeError) as exc:
+                done.append(f"Cart not filled: {exc}.")
+        return " ".join(done)
+
+    phone_token = None if demo_root is not None else bot_token()
+    phone_state = (
+        PhoneState(repository.path.parent / "telegram.json") if phone_token is not None else None
+    )
+    phone_bridge = (
+        PhoneBridge(
+            token=phone_token,
+            state=phone_state,
+            role=role,
+            repository=repository,
+            approvals=approvals,
+            actions=autonomy_store,
+            tools=tools,
+            waiting=lambda: repository.list_missions(100, status=MissionStatus.WAITING_APPROVAL),
+            describe=what_approving_does,
+            after_approval=after_phone_approval,
+            app_url=os.environ.get("AGENTOS_APP_URL") or public_origin() or "http://127.0.0.1:8000",
+        )
+        if phone_token is not None and phone_state is not None
+        else None
+    )
     revisions = PatchRevisionService(
         catalog, repository, bindings, storage, demo=demo_root is not None
     )
@@ -657,6 +731,7 @@ def create_app(
         scheduler = None
         if os.environ.get("AGENTOS_SCHEDULER", "1") != "0":
             scheduler = asyncio.create_task(standing_missions.run_forever())
+        phone = asyncio.create_task(phone_bridge.run_forever()) if phone_bridge else None
         forwarder = None
         if (url := webhook_url()) and hasattr(repository, "events_since"):
 
@@ -674,14 +749,16 @@ def create_app(
                     ),
                     load_mission=load_mission,
                     start_after=await asyncio.to_thread(repository.last_event_sequence),
-                    app_url=os.environ.get("AGENTOS_APP_URL", "http://127.0.0.1:8000"),
+                    app_url=os.environ.get("AGENTOS_APP_URL")
+                    or public_origin()
+                    or "http://127.0.0.1:8000",
                     secret=os.environ.get("AGENTOS_EVENTS_WEBHOOK_SECRET") or None,
                 )
             )
         try:
             yield
         finally:
-            for task in (scheduler, forwarder):
+            for task in (scheduler, forwarder, phone):
                 if task is not None:
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
@@ -692,9 +769,17 @@ def create_app(
     app.state.sites = sites
     app.state.standing_missions = standing_missions
     app.state.autonomy_store = autonomy_store
-    app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"]
-    )
+    # What the phone bridge is built from (tests build one against a fake Telegram).
+    app.state.repository = repository
+    app.state.approvals = approvals
+    app.state.phone_describe = what_approving_does
+    app.state.after_phone_approval = after_phone_approval
+    # Server mode (AGENTOS_PUBLIC_ORIGIN set): your HTTPS address is allowed, behind a sign-in.
+    origin_public = public_origin()
+    hosts = ["127.0.0.1", "localhost", "[::1]", "testserver"]
+    if origin_public is not None:
+        hosts.append(urlsplit(origin_public).hostname or "")
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @app.middleware("http")
     async def local_browser_access(
@@ -702,12 +787,14 @@ def create_app(
     ) -> Response:
         origin = request.headers.get("origin")
         expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
-        if origin is not None and origin != expected:
+        if origin is not None and origin not in (expected, origin_public):
             return JSONResponse(
                 status_code=403, content={"detail": "Cross-origin access is disabled"}
             )
-        if request.method in {"POST", "PUT", "PATCH", "DELETE"} and (
-            request.headers.get("content-type", "").split(";", 1)[0] != "application/json"
+        if (
+            request.url.path != "/login"
+            and request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            and (request.headers.get("content-type", "").split(";", 1)[0] != "application/json")
         ):
             return JSONResponse(status_code=415, content={"detail": "JSON requests are required"})
         response = await call_next(request)
@@ -1374,6 +1461,12 @@ def create_app(
     def get_approval(approval_id: str) -> Approval:
         return repository.approval(approval_id)
 
+    @app.get("/approvals/{approval_id}/check")
+    def check_approval(approval_id: str) -> dict[str, str | bool | None]:
+        """Whether approving would succeed, so the card can offer a fix before you hold."""
+        problem = approvals.problem(approval_id)
+        return {"approvable": problem is None, "problem": problem}
+
     @app.post("/approvals/{approval_id}/decision")
     def decide_approval(
         approval_id: str,
@@ -1405,6 +1498,24 @@ def create_app(
         )
 
     app.include_router(sites_router(role=role, sites=sites, memory=memory))
+    app.include_router(
+        cart_router(role=role, repository=repository, bot=cart_bot, demo=demo_root is not None)
+    )
+    app.include_router(
+        calendar_router(role=role, registry=catalog, tools=tools, repository=repository)
+    )
+    app.include_router(
+        compose_router(
+            role=role,
+            registry=catalog,
+            tools=tools,
+            repository=repository,
+            generator=None if demo_root is not None else generator,
+            actions=autonomy_store,
+        )
+    )
+    app.include_router(followups_router(runner=followup_runner, repository=repository))
+    app.include_router(phone_router(role=role, state=phone_state, bridge=phone_bridge))
     app.include_router(
         food_router(
             role=role,
@@ -1490,6 +1601,11 @@ def create_app(
             decision = route_goal(goal, catalog.roles())
         except MissionValidationError:
             return None
+        if decision.role_id in (
+            CALENDAR_ROLE_ID,
+            COMPOSE_ROLE_ID,
+        ):  # not a role page the assistant can link
+            return None
         return decision.role_id, decision.role_name
 
     app.include_router(
@@ -1518,6 +1634,9 @@ def create_app(
     if assets.is_dir():
         app.mount("/app", StaticFiles(directory=assets, html=True), name="mission-control")
 
+    if origin_public is not None:
+        # Added last, so it runs first: nothing is served before you sign in.
+        install_login(app, Auth(repository.path.parent / "auth.json"))
     return app
 
 

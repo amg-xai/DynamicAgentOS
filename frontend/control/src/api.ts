@@ -10,18 +10,28 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
   const init: RequestInit = { method, headers: { Accept: "application/json" } };
   if (method !== "GET") {
     init.headers = { ...init.headers, "Content-Type": "application/json" };
     init.body = JSON.stringify(body ?? {});
   }
   const response = await fetch(path, init);
+  // Server mode: a signed-out session goes back to the sign-in page.
+  if (response.status === 401 && typeof window !== "undefined")
+    window.location.assign("/login");
   if (!response.ok) {
     let detail = response.statusText;
     try {
       const data = await response.json();
-      detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+      detail =
+        typeof data.detail === "string"
+          ? data.detail
+          : JSON.stringify(data.detail);
     } catch {
       /* keep status text */
     }
@@ -40,9 +50,12 @@ function explain(status: number, detail: string): string {
 }
 
 export const get = <T>(path: string) => request<T>("GET", path);
-export const post = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
-export const put = <T>(path: string, body?: unknown) => request<T>("PUT", path, body);
-export const patch = <T>(path: string, body?: unknown) => request<T>("PATCH", path, body);
+export const post = <T>(path: string, body?: unknown) =>
+  request<T>("POST", path, body);
+export const put = <T>(path: string, body?: unknown) =>
+  request<T>("PUT", path, body);
+export const patch = <T>(path: string, body?: unknown) =>
+  request<T>("PATCH", path, body);
 export const del = <T>(path: string) => request<T>("DELETE", path, {});
 
 // ------------------------------------------------------------------ types
@@ -81,7 +94,11 @@ export interface Mission {
   created_at: string;
   updated_at: string;
   tasks: Task[];
-  planning: { contract?: string | null; rationale: string; constraints: string[] } | null;
+  planning: {
+    contract?: string | null;
+    rationale: string;
+    constraints: string[];
+  } | null;
 }
 
 export interface Role {
@@ -99,6 +116,7 @@ export interface RouteDecision {
   role_name: string;
   score: number;
   matched: string[];
+  intent?: string | null; // what the goal was understood as ("Buying groceries")
 }
 
 export interface MissionEvent {
@@ -139,7 +157,8 @@ export interface ActionApproval {
   inputs: Record<string, unknown>;
   payload_digest: string;
   provider_mode: "offline" | "free" | "live";
-  status: "PENDING" | "APPROVED" | "DENIED" | "EXECUTING" | "EXECUTED" | "FAILED";
+  status:
+    "PENDING" | "APPROVED" | "DENIED" | "EXECUTING" | "EXECUTED" | "FAILED";
   created_at: string;
   result: Record<string, unknown> | null;
   error: string | null;
@@ -153,6 +172,7 @@ export interface StandingMission {
   trigger:
     | { kind: "interval"; every_minutes: number }
     | { kind: "daily"; at: string; weekdays: number[] }
+    | { kind: "once"; at: string }
     | { kind: "event"; event: string };
   enabled: boolean;
   last_run_at: string | null;
@@ -229,7 +249,12 @@ export interface SystemStatus {
   user_role: "viewer" | "operator" | "admin";
   repository_url?: string | null; // the workspace repository on GitHub, if it has a GitHub remote
   active_runs: number;
-  workflows: { role_id: string; name: string; ready: boolean; reason: string | null }[];
+  workflows: {
+    role_id: string;
+    name: string;
+    ready: boolean;
+    reason: string | null;
+  }[];
 }
 
 // ------------------------------------------------------------------ calls
@@ -292,7 +317,9 @@ export const api = {
     const all: MissionEvent[] = [];
     for (let page = 0; page < 20; page++) {
       const after = all.length ? all[all.length - 1].sequence : 0;
-      const batch = await get<MissionEvent[]>(`/missions/${id}/events?after=${after}&limit=1000`);
+      const batch = await get<MissionEvent[]>(
+        `/missions/${id}/events?after=${after}&limit=1000`,
+      );
       all.push(...batch);
       if (batch.length < 1000) break;
     }
@@ -301,18 +328,22 @@ export const api = {
   artifacts: (id: string) => get<Artifact[]>(`/missions/${id}/artifacts`),
   artifactText: async (id: string) => {
     const response = await fetch(`/artifacts/${id}/content`);
-    if (!response.ok) throw new ApiError(response.status, "Artifact unavailable");
+    if (!response.ok)
+      throw new ApiError(response.status, "Artifact unavailable");
     return response.text();
   },
-  run: (m: Mission) => post<Mission>(`/missions/${m.id}/run`, { expected_version: m.version }),
-  approvals: (missionId: string) => get<Approval[]>(`/missions/${missionId}/approvals`),
+  run: (m: Mission) =>
+    post<Mission>(`/missions/${m.id}/run`, { expected_version: m.version }),
+  approvals: (missionId: string) =>
+    get<Approval[]>(`/missions/${missionId}/approvals`),
   decide: (a: Approval, version: number, decision: "approve" | "deny") =>
     post<Mission>(`/approvals/${a.id}/decision`, {
       expected_version: version,
       decision,
       payload_digest: a.payload_digest,
     }),
-  actions: (status = "PENDING") => get<ActionApproval[]>(`/actions?status=${status}`),
+  actions: (status = "PENDING") =>
+    get<ActionApproval[]>(`/actions?status=${status}`),
   decideAction: (a: ActionApproval, decision: "approve" | "deny") =>
     post<ActionApproval>(`/actions/${a.id}/decision`, {
       decision,
@@ -321,29 +352,46 @@ export const api = {
     }),
   standing: () =>
     get<{
-      items: { standing: StandingMission & { budget?: { max_tool_calls: number } }; running: boolean; next_run_at?: string | null; last_run_tool_calls?: number | null }[];
+      items: {
+        standing: StandingMission & { budget?: { max_tool_calls: number } };
+        running: boolean;
+        next_run_at?: string | null;
+        last_run_tool_calls?: number | null;
+      }[];
       supported_roles: string[];
-    }>(
-      "/standing-missions",
-    ),
-  createStanding: (body: unknown) => post<StandingMission>("/standing-missions", body),
+    }>("/standing-missions"),
+  createStanding: (body: unknown) =>
+    post<StandingMission>("/standing-missions", body),
   toggleStanding: (id: string, enabled: boolean) =>
     patch<StandingMission>(`/standing-missions/${id}`, { enabled }),
-  triggerStanding: (id: string) => post<StandingMission>(`/standing-missions/${id}/trigger`, {}),
-  killStanding: (id: string) => post<StandingMission>(`/standing-missions/${id}/kill`, {}),
+  triggerStanding: (id: string) =>
+    post<StandingMission>(`/standing-missions/${id}/trigger`, {}),
+  killStanding: (id: string) =>
+    post<StandingMission>(`/standing-missions/${id}/kill`, {}),
   deleteStanding: (id: string) => del<void>(`/standing-missions/${id}`),
   killAll: () => post<{ killed: string[] }>("/standing-missions/kill-all", {}),
   health: () => get<ProviderHealth[]>("/integrations/health"),
-  integrationEvents: () => get<IntegrationEvent[]>("/integrations/events?limit=50"),
+  integrationEvents: () =>
+    get<IntegrationEvent[]>("/integrations/events?limit=50"),
   notifications: () => get<Notification[]>("/notifications?limit=50"),
   markRead: (id: string) => post<void>(`/notifications/${id}/read`, {}),
   preferences: () => get<Preference[]>("/preferences"),
-  deletePreference: (role: string, key: string) => del<{ deleted: number }>(`/preferences/${role}/${key}`),
+  deletePreference: (role: string, key: string) =>
+    del<{ deleted: number }>(`/preferences/${role}/${key}`),
   reminders: () => get<Reminder[]>("/reminders?pending_only=true"),
   deleteReminder: (id: string) => del<void>(`/reminders/${id}`),
   create: (path: string, body: unknown) => post<Mission>(path, body),
-  sites: () => get<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>("/sites"),
+  sites: () =>
+    get<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(
+      "/sites",
+    ),
   chooseSite: (category: SiteCategory, siteId: string) =>
-    put<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(`/sites/preferred/${category}`, { site_id: siteId }),
-  clearSite: (category: SiteCategory) => del<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(`/sites/preferred/${category}`),
+    put<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(
+      `/sites/preferred/${category}`,
+      { site_id: siteId },
+    ),
+  clearSite: (category: SiteCategory) =>
+    del<{ sites: Site[]; preferred: Record<SiteCategory, string | null> }>(
+      `/sites/preferred/${category}`,
+    ),
 };

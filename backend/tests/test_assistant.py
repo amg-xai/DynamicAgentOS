@@ -185,7 +185,9 @@ def test_the_assistant_budget_is_separate(tmp_path: Path) -> None:
     # A role policy without a help share fingerprints exactly as before the field existed,
     # so ledgers created earlier stay valid.
     before = hashlib.sha256(
-        roles.model_dump_json(exclude={"memory_requests", "help_requests"}).encode()
+        roles.model_dump_json(
+            exclude={"memory_requests", "help_requests", "mail_requests"}
+        ).encode()
     ).hexdigest()
     assert roles.fingerprint() == before
 

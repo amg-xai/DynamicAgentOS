@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, get, post } from "@/api";
 import IngredientPicker from "@/components/IngredientPicker";
 import { ingredientsFromGoal, type CatalogueIngredient } from "@/food/goalIngredients";
+import { budgetFromGoal, daysFromGoal, destinationFromGoal, dietFromGoal, peopleFromGoal, startFromGoal, storeFromGoal } from "@/lib/goalDetails";
 import { subjectFromGoal } from "@/lib/studySubject";
 import { openInStoreTab } from "@/food/shopping";
 import { useDeck } from "@/lib/deck";
@@ -289,7 +290,7 @@ function ShoppingForm({ initialGoal }: { initialGoal: string }) {
   const deck = useDeck();
   const [goal, setGoal] = useState(initialGoal || "Find a laptop for college");
   const [query, setQuery] = useState("");
-  const [budget, setBudget] = useState("");
+  const [budget, setBudget] = useState(() => String(budgetFromGoal(initialGoal) ?? ""));
   const [currency, setCurrency] = useState("INR");
   const [must, setMust] = useState("");
   const [nice, setNice] = useState("");
@@ -366,12 +367,14 @@ function ShoppingForm({ initialGoal }: { initialGoal: string }) {
 
 function TripForm({ initialGoal }: { initialGoal: string }) {
   const [goal, setGoal] = useState(initialGoal || "Weekend trip");
-  const [destination, setDestination] = useState("Jaipur");
+  // From the goal when it says ("manali 5 days for 4 budget 25k next weekend"); a typed goal
+  // with no place leaves it blank for you to fill, rather than a sample city.
+  const [destination, setDestination] = useState(() => destinationFromGoal(initialGoal) ?? (initialGoal ? "" : "Jaipur"));
   const [origin, setOrigin] = useState("");
-  const [start, setStart] = useState(iso(14));
-  const [days, setDays] = useState("3");
-  const [travellers, setTravellers] = useState("2");
-  const [budget, setBudget] = useState("");
+  const [start, setStart] = useState(() => startFromGoal(initialGoal) ?? iso(14));
+  const [days, setDays] = useState(() => String(daysFromGoal(initialGoal) ?? 3));
+  const [travellers, setTravellers] = useState(() => String(peopleFromGoal(initialGoal) ?? 2));
+  const [budget, setBudget] = useState(() => String(budgetFromGoal(initialGoal) ?? ""));
   const [interests, setInterests] = useState("fort, museum");
   const [pace, setPace] = useState("normal");
   const { busy, error, launch } = useLaunch();
@@ -394,7 +397,7 @@ function TripForm({ initialGoal }: { initialGoal: string }) {
       }}
     >
       <Text label="Goal" value={goal} onChange={setGoal} />
-      <Text label="Destination" value={destination} onChange={setDestination} />
+      <Text label="Destination" value={destination} onChange={setDestination} placeholder="Where to? e.g. Goa" />
       <Text label="From (optional)" value={origin} onChange={setOrigin} />
       <Text label="Start date" type="date" value={start} onChange={setStart} />
       <div className="grid grid-cols-2 gap-3">
@@ -404,7 +407,7 @@ function TripForm({ initialGoal }: { initialGoal: string }) {
       <Text label="Budget (INR, optional)" type="number" value={budget} onChange={setBudget} />
       <Text label="Interests" value={interests} onChange={setInterests} hint="Comma separated" />
       <Select label="Pace" value={pace} onChange={setPace} options={["relaxed", "normal", "packed"]} />
-      <Launch busy={busy} error={error} label="Plan trip" />
+      <Launch busy={busy} error={error} label={destination.trim() ? "Plan trip" : "Name the destination to plan"} disabled={!destination.trim()} />
     </form>
   );
 }
@@ -520,9 +523,9 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
       setFromGoal(true);
     }
   }, [initialGoal, catalogue.data]);
-  const [servings, setServings] = useState("2");
-  const [diet, setDiet] = useState("veg");
-  const [budget, setBudget] = useState("");
+  const [servings, setServings] = useState(() => String(peopleFromGoal(initialGoal) ?? 2));
+  const [diet, setDiet] = useState<string>(() => dietFromGoal(initialGoal) ?? "veg");
+  const [budget, setBudget] = useState(() => String(budgetFromGoal(initialGoal) ?? ""));
   const [exclude, setExclude] = useState("");
   const [site, setSite] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -533,6 +536,11 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
   const name = (id: string) => ideas?.names[id] ?? id.replaceAll("_", " ");
   const grocery = stores.data?.sites.filter((s) => s.category === "grocery") ?? [];
   const saved = stores.data?.preferred.grocery;
+  // A store named in the goal ("from zepto") is picked once the store list loads.
+  useEffect(() => {
+    const named = initialGoal && stores.data ? storeFromGoal(initialGoal, stores.data.sites.filter((x) => x.category === "grocery")) : null;
+    if (named) setSite((current) => current || named);
+  }, [initialGoal, stores.data]);
   const store = grocery.find((s) => s.id === (site || saved || "blinkit"));
   // Same link the Cart agent builds (quote_plus): you open it and check out yourself.
   const shopLink = (id: string) =>
@@ -553,6 +561,7 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
     const found = await run(
       () =>
         post<{ pantry: { unknown: string[] }; suggestions: FoodSuggestion[]; names: Record<string, string> }>("/workflows/food/suggest", {
+          goal,
           ingredients: lines(),
           diet,
           exclude: list(exclude),
@@ -597,6 +606,9 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
         }}
       />
       {fromGoal && <p className="-mt-2 text-xs text-cyan md:col-span-2">Filled in from your goal. Add or remove items to match your kitchen.</p>}
+      {!ingredients.length && (
+        <p className="-mt-2 text-xs text-slate-400 md:col-span-2">Nothing at home? Leave it empty and name the dish in your goal (e.g. “paneer butter masala for 2”): everything it needs goes in your cart.</p>
+      )}
       <Text label="Avoid" value={exclude} onChange={setExclude} hint="Comma separated, e.g. garlic, peanuts" />
       <div className="grid grid-cols-[1fr_1fr] gap-3">
         <Text label="Budget (INR)" type="number" value={budget} onChange={setBudget} />
@@ -615,7 +627,7 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
         </Field>
       </div>
       <div className="md:col-span-2">
-        <Button onClick={() => void suggestDishes()} disabled={busy || !lines().length}>
+        <Button onClick={() => void suggestDishes()} disabled={busy}>
           1 · Suggest dishes
         </Button>
         {ideas && (
@@ -666,13 +678,13 @@ function FoodForm({ initialGoal }: { initialGoal: string }) {
                       : `All ${chosen.missing.length} opened · start again ↗`}
                   </button>
                 )}
-                <span className="w-full text-[11px] text-slate-500">Opens {store.name} in your browser. AgentOS never adds to a cart, orders or pays.</span>
+                <span className="w-full text-[11px] text-slate-500">Opens {store.name} in your browser. After you approve the plan, AgentOS adds these to your cart; you check out.</span>
               </div>
             )}
           </div>
         )}
       </div>
-      <Launch busy={busy} error={error} disabled={!ingredients.length} label={!ingredients.length ? "Add what you have to plan a meal" : picked ? "2 · Plan this dish and build grocery links" : "Plan with the top match"} />
+      <Launch busy={busy} label={picked ? "2 · Plan this dish and shop for it" : ingredients.length ? "Plan with the top match" : "Plan it: buy everything"} error={error} />
     </form>
   );
 }

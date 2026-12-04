@@ -111,6 +111,9 @@ def check_request(request: FoodRequest) -> None:
     if request.site != AUTO_SITE and request.site not in known_sites():
         raise ValueError(f"Unknown grocery site: {request.site}")
     pantry = food.parse_pantry(request.ingredients)
+    if request.ingredients and not pantry.items and request.dish_id is None:
+        # You listed things, but none is known: say so rather than plan as if you had nothing.
+        raise ValueError(f"Not recognised: {', '.join(pantry.unknown)}. Check the spelling.")
     food.choose(pantry.items, request.servings, request.diet, request.exclude, request.dish_id)
 
 

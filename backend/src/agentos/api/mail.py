@@ -72,12 +72,17 @@ def build_request(body: MailWorkflowRequest, memory: WorkspaceStore) -> MailRequ
     return MailRequest.model_validate(data)
 
 
-def staged_inputs(mission: Mission, request: StageRequest) -> tuple[str, str, dict[str, Any], str]:
-    """(tool, task id, exact inputs, summary) from the approved mission only."""
+def staged_inputs(
+    mission: Mission, request: StageRequest, *, require_approved: bool = True
+) -> tuple[str, str, dict[str, Any], str]:
+    """(tool, task id, exact inputs, summary) from the approved mission only.
+
+    `require_approved=False` only previews what approval would do; nothing is staged from it.
+    """
     if (
         mission.planning is None
         or mission.planning.contract != MAIL_CONTRACT
-        or mission.status != MissionStatus.COMPLETED
+        or (require_approved and mission.status != MissionStatus.COMPLETED)
     ):
         raise StateConflict("Approve the email digest before staging any action")
     by_id = {task.id: task for task in mission.tasks}

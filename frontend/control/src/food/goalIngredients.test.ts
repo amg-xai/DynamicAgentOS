@@ -31,4 +31,11 @@ describe("ingredients named in a goal", () => {
     expect(ingredientsFromGoal("Breggsit price ricer", catalogue)).toEqual([]);
     expect(ingredientsFromGoal("Dinner from what I have", catalogue)).toEqual([]);
   });
+
+  it("never counts a dish you want as something you have", () => {
+    expect(ingredientsFromGoal("paneer butter masala for 2", catalogue)).toEqual([]);
+    expect(ingredientsFromGoal("Make aloo paratha tonight", catalogue)).toEqual([]);
+    expect(ingredientsFromGoal("What can I cook with eggs and tomatoes? Get the rest from Blinkit.", catalogue)).toEqual(["egg", "tomato"]);
+    expect(ingredientsFromGoal("I have rice. Make paneer pulao", catalogue)).toEqual(["rice"]);
+  });
 });

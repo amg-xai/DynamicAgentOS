@@ -28,6 +28,8 @@ class LiveRequestPolicy(Definition):
     memory_requests: int = Field(default=0, strict=True, ge=0, le=26)
     # The FAQ assistant's own budget (a separate policy file; never shared with the roles).
     help_requests: int = Field(default=0, strict=True, ge=0, le=26)
+    # Writing new emails (Mail role). Counted inside the same max_requests cap.
+    mail_requests: int = Field(default=0, strict=True, ge=0, le=26)
 
     @field_validator("provider_spend_control_confirmed", mode="before")
     @classmethod
@@ -48,6 +50,8 @@ class LiveRequestPolicy(Definition):
         excluded = {"memory_requests"} if self.memory_requests == 0 else set()
         if self.help_requests == 0:
             excluded.add("help_requests")
+        if self.mail_requests == 0:  # older policies keep their exact fingerprint
+            excluded.add("mail_requests")
         return hashlib.sha256(self.model_dump_json(exclude=excluded).encode()).hexdigest()
 
     def check(self, endpoint: str, model: str) -> None:
@@ -85,6 +89,8 @@ class LiveRequestLedger:
             allowed += ("memory",)
         if self.policy.help_requests:
             allowed += ("help",)
+        if self.policy.mail_requests:
+            allowed += ("mail",)
         placeholders = ",".join("?" for _ in allowed)
         if conn.execute(
             f"SELECT COUNT(*) FROM reservations WHERE role NOT IN ({placeholders})", allowed
@@ -133,6 +139,7 @@ class LiveRequestLedger:
             "student": self.policy.student_requests,
             "memory": self.policy.memory_requests,
             "help": self.policy.help_requests,
+            "mail": self.policy.mail_requests,
         }.get(role, 0)
         with closing(self._connect("rw")) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")

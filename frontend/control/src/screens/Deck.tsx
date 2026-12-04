@@ -14,6 +14,7 @@ import { useDeck } from "@/lib/deck";
 import { useApi } from "@/lib/hooks";
 import { usePerf } from "@/lib/perf";
 import { go } from "@/lib/router";
+import { openGoal } from "@/lib/openGoal";
 import { effectiveStatus } from "@/deck/agents3d";
 import Deck2D from "@/deck/Deck2D";
 import { DEMO_GOALS, DEMO_RECORDED_AT, useDemoPlayer } from "@/deck/demo";
@@ -238,9 +239,10 @@ export default function Deck() {
     setRouting({ state: "routing", text: "Routing your goal…" });
     try {
       const [decision] = await Promise.all([api.route(text), new Promise((r) => window.setTimeout(r, reduced ? 0 : 900))]);
-      const matched = decision.matched.length ? ` (matched: ${decision.matched.slice(0, 3).join(", ")})` : "";
-      setRouting({ state: "routed", text: `${decision.role_name} takes this${matched}. Opening its form…`, decision });
-      window.setTimeout(() => go("roles", decision.role_id, { goal: text }), reduced ? 300 : 1100);
+      const understood = decision.intent ? `${decision.intent}: ` : "";
+      setRouting({ state: "routed", text: `${understood}${decision.role_name} takes this. Opening…`, decision });
+      await new Promise((r) => window.setTimeout(r, reduced ? 300 : 1100));
+      setRouting({ state: "routed", text: await openGoal(decision, text), decision });
     } catch (e) {
       setRouting({ state: "error", text: e instanceof Error ? e.message : String(e) });
     }

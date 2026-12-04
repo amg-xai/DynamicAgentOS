@@ -73,6 +73,10 @@ class LiveProvider(Protocol):
     async def call(self, operation: str, params: dict[str, Any]) -> dict[str, Any]: ...
 
 
+# Operations with a real effect. In live mode they fail plainly instead of showing samples.
+WRITE_OPERATIONS = frozenset({"send", "archive", "create_event", "create_events", "call"})
+
+
 def configured_mode(provider_id: str) -> IntegrationMode:
     specific = os.environ.get(f"AGENTOS_{provider_id.upper()}_MODE")
     value = specific or os.environ.get("AGENTOS_INTEGRATION_MODE") or "offline"
@@ -215,6 +219,11 @@ class IntegrationGateway:
                 self._emit(operation, result, started, mission_id)
                 return result
         try:
+            if operation in WRITE_OPERATIONS:
+                # A write that did not happen must never look done: no sample stands in for it.
+                raise IntegrationFailure(
+                    category, f"{self.id} refused the {operation} ({category})"
+                )
             result = self._fallback(operation, params, mode, category)
         except IntegrationFailure:
             if self._record is not None:

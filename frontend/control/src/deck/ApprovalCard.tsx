@@ -15,7 +15,7 @@ export type HeroItem =
   | { kind: "action"; action: ActionApproval; mission: Mission; agentId: string };
 
 const conflict = (e: unknown) =>
-  e instanceof ApiError && e.status === 409 ? "This changed since you opened it. Close and reopen to see the current state." : e instanceof Error ? e.message : String(e);
+  e instanceof ApiError && e.status === 409 ? `${e.message.replace(/\.$/, "")}. Close and reopen to see the current state.` : e instanceof Error ? e.message : String(e);
 
 export default function ApprovalCard({
   item,

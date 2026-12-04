@@ -1,0 +1,95 @@
+"""Cart bot: which listing it picks, which items it adds, and when it refuses (no browser)."""
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agentos.adapters.cart_bot import FORBIDDEN_URL, NEEDS_YOU, CartItem, _asin, best_listing
+from agentos.api.app import create_app
+
+
+def test_it_picks_the_listing_that_matches_the_approved_pick() -> None:
+    item = CartItem(name="Milk", query="toned milk", title="Amul Taaza Toned Milk 500 ml")
+    listings = [
+        "12 MINS\nPride of Cows Farm Cow Milk\n500 ml\n₹85\nADD",
+        "12 MINS\nAmul Taaza Toned Milk\n500 ml\n₹31\nADD",
+        "12 MINS\nAmul Gold Full Cream Milk\n1 ltr\n₹76\nADD",
+    ]
+    assert best_listing(item, listings) == 1
+
+
+def test_it_adds_nothing_when_no_listing_names_the_item() -> None:
+    item = CartItem(name="Saffron", query="saffron")
+    assert best_listing(item, ["Amul Butter 100 g\n₹56\nADD", "Tata Salt 1 kg\n₹28\nADD"]) is None
+
+
+def test_amazon_product_ids_are_read_from_links() -> None:
+    assert _asin("https://www.amazon.in/Noise-Buds/dp/B0CQJZD55X?th=1") == "B0CQJZD55X"
+    assert _asin("https://www.amazon.in/s?k=earbuds") is None
+
+
+def test_it_stops_at_checkout_and_hands_sign_in_to_you() -> None:
+    assert FORBIDDEN_URL.search("https://www.amazon.in/gp/buy/spc/handlers/display.html")
+    assert FORBIDDEN_URL.search("https://blinkit.com/checkout")
+    assert not FORBIDDEN_URL.search("https://blinkit.com/s/?q=milk")
+    assert NEEDS_YOU.search("Please provide your delivery location to see products")
+    assert NEEDS_YOU.search("Enter the characters you see below. Type the characters")
+
+
+@pytest.fixture
+def api(demo_root: Path) -> TestClient:
+    return TestClient(create_app(demo_root=demo_root), raise_server_exceptions=False)
+
+
+def test_demo_mode_never_opens_stores(api: TestClient) -> None:
+    status = api.get("/cart-bot").json()
+    assert status["available"] is False and "demo" in status["reason"]
+    refused = api.post("/cart-bot/missions/anything", json={})
+    assert refused.status_code == 409
+
+
+def test_a_store_that_refuses_the_browser_stops_the_run_with_links() -> None:
+    from agentos.adapters.cart_bot import CartJob, ItemResult, refused
+
+    job = CartJob(id="j", site="zepto", mission_id="m", items=[ItemResult("Paneer", 1, link="x")])
+    refused(job, 429)
+    assert job.state == "failed"
+    assert "Zepto refused" in job.message and "HTTP 429" in job.message
+    assert job.view()["items"][0]["link"] == "x"
+
+
+def test_zepto_is_never_driven_by_the_bot() -> None:
+    from agentos.adapters.cart_bot import BOT_SITES
+
+    assert "zepto" not in BOT_SITES and "blinkit" in BOT_SITES
+
+
+def test_your_cart_edits_decide_what_is_added() -> None:
+    from agentos.api.cart import EditedItem, edited_items
+
+    approved = [
+        CartItem(
+            name="Milk",
+            query="amul milk 500ml",
+            title="Amul Taaza 500 ml",
+            quantity=2,
+            url="https://blinkit.com/prn/amul/prid/1",
+        ),
+        CartItem(name="Paneer", query="paneer 200g", quantity=1),
+        CartItem(name="Onion", query="onion 1kg", quantity=1),
+    ]
+    edits = [
+        EditedItem(name="paneer", quantity=3),  # more of an approved item
+        EditedItem(name="Milk", quantity=1),  # fewer
+        EditedItem(name="  Coriander  leaves ", quantity=1),  # one you added
+    ]  # Onion removed
+    items = edited_items(approved, edits)
+    assert [(i.name, i.quantity) for i in items] == [
+        ("Paneer", 3),
+        ("Milk", 1),
+        ("Coriander leaves", 1),
+    ]
+    # Approved items keep their reviewed pick and link; added ones are searched by name.
+    assert items[1].title == "Amul Taaza 500 ml" and items[1].url.startswith("https://blinkit")
+    assert items[2].query == "Coriander leaves" and items[2].url is None

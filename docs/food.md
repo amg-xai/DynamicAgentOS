@@ -1,8 +1,8 @@
 # Food & Groceries (role `food`, contract `food_v1`)
 
 Tell it what you have; it suggests dishes, works out what is missing, prices it and
-hands you search links on your grocery site. **It never orders**: there is no cart,
-order or payment tool. You open the links and check out yourself.
+hands you search links on your grocery site. **It never orders or pays**: with the cart bot
+on, approving puts the items in your store cart; checking out is always yours.
 
 ```
 pantry -> recipes -> cart -> review + verification (human review)
@@ -66,12 +66,28 @@ stores** for this list and uses the best:
 The contract recomputes every score from the registry's ratings, re-ranks the comparison and
 requires the cart to use the first store; the review checks every link on that store.
 
-**After you approve**, the chosen store opens in a new tab with your first item already
-searched (opened during your approve press so the browser allows it; closed again if the
-approval fails), and Mission Control shows the **shopping run**: one tap opens the next item
-searched on that store and copies its quantity, and you tick items off. AgentOS never fills a
-cart, orders or pays; you add to cart and check out yourself. "Build cart in your browser" stays disabled with the site's own reason: see
-[assisted browsing](activity.md#assisted-browsing).
+**After you approve**, with the cart bot on (below), the items go straight into your cart.
+Without it, the chosen store opens in a new tab with your first item already searched, and
+Mission Control shows the **shopping run**: one tap opens the next item, and you tick items off.
+
+### Cart bot (hold to approve, then only check out)
+
+Set `AGENTOS_ASSISTED_BROWSING=1` in `.env`, install the extra
+(`pip install -e "./backend[browser]"`, which drives your installed Chrome or Edge) and restart
+in live mode. Approving a Food result on Blinkit (Zepto refuses automated browsers, so a Zepto result opens in your own browser with the item list) or a Shopping pick sold on Amazon.in
+then opens an AgentOS browser window that, for each item, opens the store, picks the listing
+that matches the approved pick, presses the store's own Add button and sets the quantity, then
+opens the cart. A small checklist in Mission Control shows each item (added, not found).
+
+- It never opens checkout, payment, address or account pages, and stops if one appears.
+- Sign-in, OTP, delivery location, CAPTCHA or "you have been blocked" pages are yours: the bot
+  waits up to 3 minutes while you deal with them in its window, and never fills or solves them.
+- The window keeps its own profile (`.agentos/browser-profile`), so you sign in and set your
+  location once. It is separate from your everyday browser.
+- Blinkit's terms forbid bots and Zepto's robots.txt disallows its cart (see the Site Registry);
+  running the bot there is your choice. Blinkit blocks automated browsers it detects: then the
+  run asks you to clear its check, or reports the items as not added.
+- Offline demo mode never opens a store.
 
 ## Data sources
 
@@ -82,3 +98,26 @@ cart, orders or pays; you add to cart and check out yourself. "Build cart in you
 
 Status: offline behaviour is tested end to end. Live grocery pricing quality and the
 catalogue's coverage of real kitchens are not yet validated.
+
+## Edit the cart before approving
+
+When the cart bot will fill your cart (Blinkit or Amazon), the Food result card in Approvals
+shows **Your cart: N items** with an **Edit cart** button. Before you approve you can:
+
+- change how many packs of an item (− / +, 1 to 20),
+- remove an item you already have,
+- add an item the plan missed (type it and press Add); it is searched on the store by name.
+
+The card then says "(edited by you)", and **Undo my changes** puts back the reviewed list.
+Approving fills your cart with exactly your list; items you kept keep their reviewed pick.
+Nothing is ordered or paid: checking out is always yours.
+
+## Several things in one goal
+
+Name more than one thing ("buy boat earbuds, a usb c charger and 2 packets of milk") and each
+one goes in the cart of the store that suits it: groceries and household staples in Blinkit,
+everything else in Amazon. A store you name ("... from amazon") wins over that guess. A list
+that mixes groceries with other things is routed to Shopping, which researches the main
+thing (the first non-grocery one) and puts the rest in their carts by name. The result card
+shows every cart, store by store, and you can edit it before approving. One approval fills
+them one after another in AgentOS's browser window; checking out stays yours.

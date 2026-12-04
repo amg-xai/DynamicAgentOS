@@ -116,6 +116,7 @@ def provision_local_model(
         creator_requests=0 if assistant else 8,
         student_requests=0 if assistant else 9,
         help_requests=26 if assistant else 0,
+        mail_requests=0 if assistant else 8,  # emails you ask AgentOS to write
         max_output_tokens=4096,
         max_request_bytes=200_000,
         provider_spend_control_confirmed=True,
@@ -157,6 +158,12 @@ def main() -> None:
     )
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="serve: address to listen on. Anything but loopback needs server mode "
+        "(AGENTOS_PUBLIC_ORIGIN and AGENTOS_ADMIN_PASSWORD), which puts a sign-in in front",
+    )
     parser.add_argument("--json", action="store_true", help="Print doctor results as JSON")
     parser.add_argument("--demo", action="store_true", help="Use isolated scripted workflow demos")
     parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
@@ -263,4 +270,24 @@ def main() -> None:
             args.port,
         )
     else:
-        uvicorn.run(f"agentos.api.app:{factory}", factory=True, host="127.0.0.1", port=args.port)
+        local = args.host in ("127.0.0.1", "localhost", "::1")
+        has_origin = bool(
+            os.environ.get("AGENTOS_PUBLIC_ORIGIN") or os.environ.get("RENDER_EXTERNAL_URL")
+        )
+        has_password = len(os.environ.get("AGENTOS_ADMIN_PASSWORD", "")) >= 12 or any(
+            root.glob(".agentos*/auth.json")
+        )
+        if not local and not (has_origin and has_password):
+            parser.error(
+                "--host other than 127.0.0.1 needs server mode: set AGENTOS_PUBLIC_ORIGIN"
+                "=https://... and AGENTOS_ADMIN_PASSWORD (12+ characters)"
+            )
+        uvicorn.run(
+            f"agentos.api.app:{factory}",
+            factory=True,
+            host=args.host,
+            port=args.port,
+            # Behind the host's HTTPS proxy: trust its forwarded scheme and client address.
+            proxy_headers=not local,
+            forwarded_allow_ips="*" if not local else None,
+        )

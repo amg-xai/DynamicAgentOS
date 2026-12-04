@@ -1,0 +1,25 @@
+# Never ship secrets or local state into an image.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.agentos*/
+**/*.sqlite*
+**/browser-profile/
+
+# Rebuilt inside the image
+**/node_modules/
+frontend/dist/
+**/__pycache__/
+.venv*/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/*.tsbuildinfo
+
+# Not needed to run
+.git/
+desktop/
+docs/reviews/
+backend/tests/

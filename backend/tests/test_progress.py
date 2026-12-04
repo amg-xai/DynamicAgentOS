@@ -253,3 +253,20 @@ def test_app_pages_revalidate_so_rebuilds_are_seen(demo_root: Path) -> None:
     page = api.get("/app/")
     assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
     assert "default-src 'self'" in page.headers["content-security-policy"]
+
+
+def test_a_once_schedule_runs_one_time_at_its_moment() -> None:
+    from agentos.domain.autonomy import OnceTrigger
+    from agentos.services.standing import is_due, next_run_at
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    soon = standing(OnceTrigger(at=now + timedelta(hours=1)))
+    assert not is_due(soon, now) and next_run_at(soon, now) == now + timedelta(hours=1)
+    due = standing(OnceTrigger(at=now - timedelta(minutes=5)))
+    assert is_due(due, now) and next_run_at(due, now) == now
+    ran = standing(OnceTrigger(at=now - timedelta(minutes=5)), last=now - timedelta(minutes=1))
+    assert not is_due(ran, now) and next_run_at(ran, now) is None  # never twice
+    missed = standing(OnceTrigger(at=now - timedelta(hours=7)))
+    assert not is_due(missed, now) and next_run_at(missed, now) is None
+    local = standing(OnceTrigger(at=(now + timedelta(hours=2)).astimezone().replace(tzinfo=None)))
+    assert next_run_at(local, now) == now + timedelta(hours=2)  # no timezone: local time

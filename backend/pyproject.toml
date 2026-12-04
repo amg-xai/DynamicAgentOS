@@ -22,6 +22,8 @@ dependencies = [
 mcp = ["mcp>=1.2,<2"]
 # FAQ assistant semantic search (a ~65 MB local embedding model, downloaded on first use).
 assistant = ["fastembed>=0.4,<1"]
+# Cart bot: drives your installed Chrome or Edge to add approved items to a store cart.
+browser = ["playwright>=1.48,<2"]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2", "types-jsonschema>=4.23", "mcp>=1.2,<2"]
 
 [project.scripts]
@@ -61,5 +63,5 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # fastembed is the optional `assistant` extra (semantic search); CI type-checks without it.
-module = ["fastembed", "fastembed.*"]
+module = ["fastembed", "fastembed.*", "playwright", "playwright.*"]
 ignore_missing_imports = true

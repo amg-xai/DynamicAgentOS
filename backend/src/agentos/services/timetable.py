@@ -8,7 +8,8 @@ Model (all integers, one worker, fixed seed, so identical inputs give identical 
   `max_sessions_per_subject_per_day` times a day.
 - Hard: never schedule more than a subject needs (study + revision sessions).
 - Soft, weighted by priority: shortfall of required sessions; missing spaced revision
-  in the windows 1, 2-3 and 4-7 days before the exam; same-day clustering.
+  in the windows 1, 2-3 and 4-7 days before the exam; long idle stretches (sessions are
+  spread from the start date to the exam, so a plan starts now); same-day clustering.
 The verifier re-derives every property from the produced sessions and never trusts
 the solver.
 """
@@ -136,6 +137,21 @@ def build_timetable(
             miss = model.new_bool_var(f"miss_{subject.id}_{index}")
             model.add(sum(in_window) + miss >= 1)
             penalties.append(50 * miss)
+        # Spread the work from the start date to the exam: every run of `gap` days should
+        # hold a session, so the plan starts now (not in the last days) and stays spaced.
+        before_exam = (subject.exam_date - settings.start_date).days
+        gap = max(1, before_exam // max(1, needed + len(windows[subject.id])))
+        sessions_on: dict[int, list[cp_model.IntVar]] = defaultdict(list)
+        for (sid, d_index, _), var in [*study.items(), *revise.items()]:
+            if sid == subject.id:
+                sessions_on[d_index].append(var)
+        for first in range(0, max(0, before_exam - gap + 1)):
+            run = [var for d in range(first, first + gap) for var in sessions_on.get(d, [])]
+            if not run:
+                continue  # no study time on those days
+            idle = model.new_bool_var(f"idle_{subject.id}_{first}")
+            model.add(sum(run) + idle >= 1)
+            penalties.append(5 * idle)
     model.minimize(sum(penalties))
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = 1

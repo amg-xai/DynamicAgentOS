@@ -3,6 +3,7 @@
 // solver step); packets run along it and the pod flashes when the call lands.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import { useLabelPortal } from "./labelPortal";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import ActivityIcon from "@/components/ActivityIcon";
@@ -15,6 +16,7 @@ const MODE_COLOR: Record<StationMode, string> = { OFFLINE: "#94a3b8", FREE: "#3d
 const FLASH_MS = 900;
 
 function Pod({ id, pos, label, icon, mode, hitAt, still }: { id: string; pos: THREE.Vector3; label: string; icon: string; mode: StationMode; hitAt: number; still: boolean }) {
+  const portal = useLabelPortal();
   const glow = useRef<THREE.Mesh>(null);
   const shell = useRef<THREE.Mesh>(null);
   useFrame(({ clock }, delta) => {
@@ -37,7 +39,7 @@ function Pod({ id, pos, label, icon, mode, hitAt, still }: { id: string; pos: TH
         <ringGeometry args={[0.28, 0.42, 32]} />
         <meshBasicMaterial color={MODE_COLOR[mode]} transparent opacity={0.35} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
-      <Html center position={[0, 0.62, 0]} distanceFactor={11} zIndexRange={[5, 0]} pointerEvents="none">
+      <Html portal={portal} center position={[0, 0.62, 0]} distanceFactor={11} zIndexRange={[5, 0]} pointerEvents="none">
         <div data-station={id} className="flex select-none flex-col items-center gap-0.5 whitespace-nowrap">
           <span className="flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-slate-100">
             <ActivityIcon name={icon} size={12} />

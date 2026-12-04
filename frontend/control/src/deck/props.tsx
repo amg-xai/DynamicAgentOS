@@ -3,6 +3,7 @@
 // Each prop is a few meshes (instanced where repeated) to keep the draw-call budget.
 import { useLayoutEffect, useMemo, useRef, type ReactElement } from "react";
 import { useFrame } from "@react-three/fiber";
+import { useLabelPortal } from "./labelPortal";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { SCHEDULER_ACCENT, accentOf } from "./palette";
@@ -299,12 +300,13 @@ const PROPS: Record<string, (p: PropProps) => ReactElement> = {
 };
 
 export default function RoleProp({ role, name, pos, level, still }: { role: string; name: string; pos: THREE.Vector3; level: number; still: boolean }) {
+  const portal = useLabelPortal();
   const Prop = PROPS[role];
   const color = accentOf(role);
   return (
     <group position={pos}>
       {Prop ? <Prop color={color} level={level} still={still} /> : null}
-      <Html center position={[0, -0.62, 0]} distanceFactor={11} zIndexRange={[4, 0]} pointerEvents="none">
+      <Html portal={portal} center position={[0, -0.62, 0]} distanceFactor={11} zIndexRange={[4, 0]} pointerEvents="none">
         <div className="select-none whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold" style={{ color, background: "rgb(0 0 0 / 0.55)", boxShadow: `inset 0 0 0 1px ${color}55`, opacity: 0.55 + level * 0.45 }}>
           {name}
         </div>

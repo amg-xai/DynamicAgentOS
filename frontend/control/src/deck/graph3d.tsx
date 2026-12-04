@@ -4,6 +4,7 @@
 // Nodes reveal one by one in dependency order when a mission unfolds.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import { useLabelPortal } from "./labelPortal";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import type { Task } from "@/api";
@@ -36,6 +37,7 @@ function taskState(task: Task, live: DeckLive, now: number): AgentStatus {
 }
 
 function Node({ pos, color, title, pulse }: { pos: THREE.Vector3; color: string; title: string; pulse: boolean }) {
+  const portal = useLabelPortal();
   const mesh = useRef<THREE.Mesh>(null);
   const tint = useMemo(() => new THREE.Color(color), [color]);
   useFrame(({ clock }, delta) => {
@@ -52,7 +54,7 @@ function Node({ pos, color, title, pulse }: { pos: THREE.Vector3; color: string;
         <icosahedronGeometry args={[0.11, 0]} />
         <meshBasicMaterial color={color} toneMapped={false} />
       </mesh>
-      <Html center position={[0, 0.24, 0]} distanceFactor={10} zIndexRange={[3, 0]} pointerEvents="none">
+      <Html portal={portal} center position={[0, 0.24, 0]} distanceFactor={10} zIndexRange={[3, 0]} pointerEvents="none">
         <div className="select-none whitespace-nowrap rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-slate-100" style={{ boxShadow: `inset 0 0 0 1px ${color}66` }}>
           {title}
         </div>

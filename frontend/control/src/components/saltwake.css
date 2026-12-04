@@ -1,0 +1,607 @@
+/* Deck: an illustrated sea chart. Parchment, ink outlines, a galleon rocking on line-drawn
+   waves, slow sail shadows drifting across the page, and deep-navy cards for the logs. */
+.sw-screen {
+  --paper: #ebe2cd;
+  --paper-2: #e2d7bd;
+  --paper-3: #d8cbac;
+  --ink: #241c12;
+  --ink-soft: rgb(36 28 18 / 0.62);
+  --navy: #18213a;
+  --rust: #a9452a;
+  --serif:
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia,
+    serif;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+  border-radius: 1.6rem;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 60% at 30% 0%, #f1e9d6 0%, transparent 60%),
+    var(--paper);
+  box-shadow:
+    inset 0 0 0 3px var(--ink),
+    0 30px 60px -36px rgb(30 20 8 / 0.6);
+}
+/* Fine paper grain. */
+.sw-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(rgb(60 44 20 / 0.06) 1px, transparent 1.2px),
+    radial-gradient(rgb(60 44 20 / 0.04) 1px, transparent 1.2px);
+  background-size:
+    7px 7px,
+    11px 11px;
+  background-position:
+    0 0,
+    3px 5px;
+  pointer-events: none;
+}
+.sw-serif {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Hero. */
+.sw-hero {
+  position: relative;
+  min-height: clamp(580px, 84vh, 760px);
+  padding-bottom: 10rem;
+  overflow: hidden;
+  border-radius: 1.6rem 1.6rem 0 0;
+}
+.sw-top {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(1.1rem, 2.6vw, 1.8rem) clamp(1.3rem, 3.6vw, 3rem);
+}
+.sw-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--serif);
+  font-size: 1.08rem;
+}
+.sw-brand svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.sw-nav {
+  display: flex;
+  gap: clamp(1.2rem, 4vw, 3.6rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sw-nav button {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-underline-offset: 5px;
+}
+.sw-nav button:hover {
+  text-decoration: underline;
+}
+.sw-copy {
+  position: relative;
+  z-index: 4;
+  max-width: 34rem;
+  padding: clamp(1rem, 4vw, 3rem) clamp(1.3rem, 3.6vw, 3rem) 0;
+}
+.sw-kicker {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.sw-h1 {
+  margin: 0.7rem 0 0;
+  font-size: clamp(2.5rem, 5.2vw, 4.4rem);
+  line-height: 1.02;
+}
+.sw-h1 em {
+  font-style: italic;
+  color: var(--rust);
+}
+.sw-lede {
+  max-width: 28rem;
+  margin: 1.1rem 0 0;
+  font-size: 0.98rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.sw-goal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+.sw-input {
+  min-width: 0;
+  flex: 1 1 16rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.55rem;
+  padding: 0.7rem 0.95rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: rgb(247 241 227 / 0.85);
+  box-shadow: 3px 3px 0 var(--ink);
+  outline: none;
+  transition: box-shadow 0.15s;
+}
+.sw-input::placeholder {
+  color: rgb(36 28 18 / 0.45);
+}
+.sw-input:focus {
+  box-shadow: 3px 3px 0 var(--rust);
+}
+.sw-status {
+  margin: 0.8rem 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.sw-status[data-error] {
+  color: var(--rust);
+}
+
+/* Buttons: inked, slightly letterpressed. */
+.sw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.55rem;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+  background: transparent;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    background 0.12s;
+}
+.sw-btn:hover:not(:disabled) {
+  background: rgb(36 28 18 / 0.06);
+}
+.sw-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+}
+.sw-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.sw-btn[aria-pressed="true"] {
+  background: rgb(36 28 18 / 0.1);
+}
+.sw-btn-ink {
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: 3px 3px 0 var(--rust);
+}
+.sw-btn-ink:hover:not(:disabled) {
+  background: #3a2d1c;
+}
+.sw-btn-lg {
+  padding: 0.72rem 1.2rem;
+  font-size: 0.74rem;
+}
+/* On the navy cards the same buttons read in paper. */
+.sw-card .sw-btn {
+  border-color: rgb(235 226 205 / 0.55);
+  color: var(--paper);
+}
+.sw-card .sw-btn:hover:not(:disabled) {
+  background: rgb(235 226 205 / 0.08);
+}
+.sw-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.3rem;
+}
+.sw-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sw-mode {
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  font: 700 0.6rem var(--font-mono);
+  letter-spacing: 0.12em;
+}
+
+/* The engine tag and tallies, like labels pinned to the chart. */
+.sw-tallies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-top: 1.5rem;
+}
+.sw-tag {
+  min-width: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.6rem;
+  padding: 0.45rem 0.8rem;
+  text-align: left;
+  background: rgb(247 241 227 / 0.88);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.sw-tag small {
+  display: block;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.sw-tag b {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.sw-tag[data-hot] {
+  box-shadow: 3px 3px 0 var(--rust);
+}
+.sw-tag[data-hot] b {
+  color: var(--rust);
+}
+.sw-engine {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 34rem;
+  margin-top: 0.4rem;
+  font-size: 0.86rem;
+}
+.sw-engine i {
+  flex-shrink: 0;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+}
+.sw-engine span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+/* The ship, sea, cloud and sail shadows. */
+.sw-ship {
+  position: absolute;
+  z-index: 2;
+  right: clamp(-2rem, 3vw, 4rem);
+  bottom: 3.4rem;
+  width: clamp(300px, 46%, 640px);
+}
+.gl-ship {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  transform-origin: 50% 92%;
+  animation: gl-rock 6s ease-in-out infinite;
+}
+@keyframes gl-rock {
+  0%,
+  100% {
+    transform: rotate(-1.6deg) translateY(0);
+  }
+  50% {
+    transform: rotate(1.8deg) translateY(6px);
+  }
+}
+.gl-sail {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: gl-billow 3.2s ease-in-out infinite alternate;
+}
+@keyframes gl-billow {
+  to {
+    transform: scale(1.015, 1.035);
+  }
+}
+.gl-flag {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: gl-flutter 1.3s ease-in-out infinite alternate;
+}
+@keyframes gl-flutter {
+  to {
+    transform: skewY(-7deg) scaleX(0.93);
+  }
+}
+.sw-sea {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  pointer-events: none;
+}
+.sw-sea-back {
+  z-index: 1;
+  height: 12rem;
+}
+.sw-sea-front {
+  z-index: 3;
+  height: 7.5rem;
+}
+.gl-wave {
+  animation: gl-roll linear infinite;
+}
+@keyframes gl-roll {
+  to {
+    transform: translateX(var(--wl));
+  }
+}
+.sw-cloud {
+  position: absolute;
+  z-index: 1;
+  top: 22%;
+  left: 52%;
+  width: clamp(80px, 10vw, 140px);
+  animation: gl-drift 38s linear infinite alternate;
+}
+.gl-cloud {
+  display: block;
+  width: 100%;
+}
+@keyframes gl-drift {
+  to {
+    translate: 9rem 0.6rem;
+  }
+}
+.sw-shade {
+  position: absolute;
+  inset: -20%;
+  z-index: 6;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -52deg,
+    transparent 0 140px,
+    rgb(70 56 32 / 0.2) 190px 250px,
+    transparent 300px 430px
+  );
+  filter: blur(22px);
+  mix-blend-mode: multiply;
+  animation: sw-shade 14s ease-in-out infinite alternate;
+}
+@keyframes sw-shade {
+  to {
+    transform: translate(70px, -30px);
+  }
+}
+
+/* Body. */
+.sw-body {
+  position: relative;
+  display: grid;
+  gap: clamp(2.4rem, 5vw, 3.4rem);
+  padding: clamp(2rem, 4vw, 3rem) clamp(1.1rem, 3.2vw, 2.6rem)
+    clamp(1.5rem, 4vw, 2.5rem);
+}
+.sw-body > *,
+.sw-grid > *,
+.sw-col > *,
+.sw-chart > * {
+  min-width: 0;
+}
+.sw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1.1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1.5px solid var(--ink);
+}
+.sw-h2 {
+  margin: 0.3rem 0 0;
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  line-height: 1.1;
+}
+.sw-h2 em {
+  font-style: italic;
+  color: var(--rust);
+}
+.sw-head p {
+  max-width: 26rem;
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/* The 3D deck sits in an inked frame like a porthole onto the water. */
+.sw-stage {
+  position: relative;
+  height: 66vh;
+  min-height: 480px;
+  overflow: hidden;
+  border-radius: 1.2rem;
+  background: #05060a;
+  box-shadow:
+    0 0 0 3px var(--ink),
+    6px 6px 0 3px var(--ink);
+}
+.sw-pin {
+  border: 1.5px solid var(--ink);
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.85rem;
+  color: var(--ink);
+  background: rgb(240 232 214 / 0.94);
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 0.55);
+}
+.sw-pin small {
+  display: block;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.sw-pin select {
+  margin-top: 0.3rem;
+  width: 100%;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.82rem;
+  color: var(--ink);
+  background: #f7f1e3;
+}
+.sw-pin .sw-btn {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.6rem;
+}
+.sw-pin-hot {
+  border-color: var(--ink);
+  color: var(--paper);
+  background: var(--rust);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.sw-pin-hot small {
+  color: rgb(255 240 220 / 0.8);
+}
+.sw-demo-ribbon {
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 0.3rem 1rem;
+  font: 700 0.64rem var(--font-mono);
+  letter-spacing: 0.16em;
+  color: var(--ink);
+  background: #f1d58a;
+}
+
+/* Navy cards: the logs, timeline, crew and stations. */
+.sw-grid {
+  display: grid;
+  gap: 1.5rem;
+}
+@media (min-width: 1024px) {
+  .sw-grid {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+}
+.sw-col {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+}
+.sw-card {
+  position: relative;
+  border-radius: 1rem;
+  padding: 1.2rem 1.25rem 1.3rem;
+  color: #eae2cf;
+  background:
+    radial-gradient(120% 80% at 0% 0%, #243055 0%, transparent 60%), var(--navy);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    5px 5px 0 2px var(--ink);
+}
+.sw-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px dashed rgb(235 226 205 / 0.22);
+}
+.sw-card-head h3 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  font-weight: 400;
+  color: #f4ecd8;
+}
+.sw-card-head small {
+  flex-shrink: 0;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #e2a36f;
+}
+.sw-card .text-cyan {
+  color: #f1d58a;
+}
+
+.sw-foot {
+  position: relative;
+  height: 120px;
+  overflow: hidden;
+  border-radius: 0 0 1.6rem 1.6rem;
+}
+.sw-foot p {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 0.6rem;
+  margin: 0;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+.sw-foot .sw-sea {
+  height: 75%;
+}
+
+.sw-screen :focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .sw-nav {
+    display: none;
+  }
+  .sw-hero {
+    min-height: 0;
+    padding-bottom: 19rem;
+  }
+  .sw-ship {
+    right: -8%;
+    bottom: 3rem;
+    width: min(92%, 420px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-screen *,
+  .sw-screen {
+    animation: none !important;
+  }
+}
+.sw-screen[data-still] *,
+.sw-screen[data-still] {
+  animation: none !important;
+}

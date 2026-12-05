@@ -418,6 +418,15 @@ def test_ranking_prefers_cheaper_fuller_and_better_rated_stores() -> None:
     assert fuller[0].site == "b"
 
 
+def test_the_cart_bot_store_is_chosen_over_a_cheaper_one_it_cannot_fill() -> None:
+    # Zepto is cheaper, but the cart bot fills Blinkit carts only: an approved cart must fill.
+    apps = {"zepto": (4.5, 1000), "blinkit": (4.5, 1000)}
+    both = {"zepto": True, "blinkit": True}
+    ranked = food.rank_stores({"zepto": {"x": 100}, "blinkit": {"x": 150}}, 1, apps, both)
+    assert [r.site for r in ranked] == ["blinkit", "zepto"]
+    assert ranked[1].score > ranked[0].score  # still shown as the better price
+
+
 def test_equal_scores_go_to_the_cheaper_store() -> None:
     from agentos.services.food import rank_stores
 

@@ -16,6 +16,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from agentos.adapters.cart_bot import BOT_SITES
 from agentos.domain.activity import clean_subject
 from agentos.domain.food import (
     CartLine,
@@ -365,10 +366,14 @@ def rank_stores(
                 score=min(1.0, score),
             )
         )
-    # Ties (equal score) go to the cheaper basket among stores that priced as many items.
-    return tuple(
-        sorted(scores, key=lambda s: (not s.searchable, -s.score, -s.priced, s.total, s.site))
-    )
+    return tuple(sorted(scores, key=store_order))
+
+
+def store_order(s: StoreScore) -> tuple[bool, bool, float, int, float, str]:
+    """How compared stores rank: those with a search link, then those the cart bot can fill
+    (so an approved cart can be filled for you), then by score. Ties (equal score) go to the
+    cheaper basket among stores that priced as many items."""
+    return (not s.searchable, s.site not in BOT_SITES, -s.score, -s.priced, s.total, s.site)
 
 
 def to_buy(dish: DishPlan) -> tuple[Need, ...]:

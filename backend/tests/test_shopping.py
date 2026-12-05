@@ -229,3 +229,58 @@ def test_store_search_includes_must_haves() -> None:
         }
     )
     assert search_query(req) == "laptop college 16GB"
+
+
+def _offer(title: str, specs: dict[str, str] | None = None) -> Any:
+    from agentos.domain.shopping import Offer
+
+    return Offer(
+        id="o1",
+        product_key="k1",
+        title=title,
+        price=7599,
+        currency="INR",
+        seller="Flipkart",
+        url="https://example.com/p",
+        specs=specs or {},
+        review_snippets=(),
+        source="search",
+        suspicious=False,
+        flags=(),
+    )
+
+
+def test_a_must_have_pasted_from_a_spec_sheet_matches_by_its_words() -> None:
+    # "Type: Analog instant camera Lens" from a product page: no listing says it word for
+    # word, which once rejected every result and left nothing to put in the cart.
+    must = "Type: Analog instant camera Lens"
+    assert shopping._has(_offer("Fujifilm Instax Mini 12 Instant Camera"), must)
+    assert shopping._has(_offer("Polaroid Go Gen 2 Instant Camera"), must)
+    assert not shopping._has(_offer("Sony 50mm prime lens"), must)
+    # Short must-haves still have to appear as written.
+    assert shopping._has(_offer("Headphones", {"anc": "yes"}), "anc")
+    assert not shopping._has(_offer("Headphones", {"anc": "no"}), "anc")
+    assert not shopping._has(_offer("Laptop 8GB RAM"), "16GB")
+
+
+def test_a_must_have_no_listing_mentions_is_left_for_you_to_check() -> None:
+    # Live results are a title and a price. "analog lens" appears in none of them, so it
+    # can't tell them apart: they are shortlisted with a note instead of all rejected.
+    req = shopping.requirements(
+        ShoppingRequest(goal="Find a polaroid", must_have=("analog lens",))
+    ).requirements
+    offers = (
+        _offer("Polaroid Go Generation 2 Mini Instant Film Camera").model_copy(
+            update={"id": "s2", "price": 13003}
+        ),
+        _offer("Fujifilm Instax Mini 12 Instant Camera").model_copy(update={"id": "s6"}),
+    )
+    compared = shopping.compare(req, offers, {}).compared
+    assert all(not c.must_have_missing for c in compared)
+    out = shopping.recommend(req, offers, "live", compared, (), None)
+    assert len(out.shortlist) == 2
+    assert out.confidence_note.startswith("No listing mentions analog lens")
+    # A must-have some listing states still rules out the rest.
+    req = req.model_copy(update={"must_have": ("polaroid",)})
+    compared = shopping.compare(req, offers, {}).compared
+    assert [c.must_have_missing for c in compared] == [(), ("polaroid",)]

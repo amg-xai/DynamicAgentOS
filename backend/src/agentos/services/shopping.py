@@ -181,16 +181,37 @@ def build_offers(
 # ------------------------------------------------------------------ compare
 
 
+_FILLER_WORDS = {"a", "an", "of", "in", "on", "to", "or", "type", "with", "and", "for", "the"}
+
+
 def _has(offer: Offer, keyword: str) -> bool:
+    """Whether the offer has a must-have. A short one ("anc", "16GB") must appear as
+    written; a longer description pasted from a spec sheet ("Type: Analog instant camera
+    Lens") passes when most of its words appear, since no listing repeats it word for word."""
     word = keyword.lower().strip()
-    if word in offer.title.lower():
+    word = re.sub(r"^[a-z ]{1,20}:\s*", "", word)  # "Type: ..." -> "..."
+    if not word:
         return True
+    texts = [offer.title.lower()]
     for key, value in offer.specs.items():
-        if word in key and value.strip().lower() not in _NEGATED:
-            return True
-        if word in value.lower():
-            return True
-    return False
+        if value.strip().lower() in _NEGATED:
+            continue
+        texts.extend((key.lower(), value.lower()))
+    if any(word in text for text in texts):
+        return True
+    words = [w for w in re.findall(r"[a-z0-9]+", word) if w not in _FILLER_WORDS]
+    if len(words) < 3:
+        return False
+    found = set(re.findall(r"[a-z0-9]+", " ".join(texts)))
+    return sum(w in found for w in words) * 2 >= len(words)
+
+
+def unstated_must_haves(requirements: Requirements, offers: tuple[Offer, ...]) -> list[str]:
+    """Must-haves no listing mentions. Search results are mostly a title and a price, so a
+    feature none of them states ("analog lens") can't tell them apart: rejecting on it
+    would leave nothing to choose. These are left for you to check instead."""
+    listed = [o for o in offers if not o.suspicious]
+    return [w for w in requirements.must_have if listed and not any(_has(o, w) for o in listed)]
 
 
 def compare(
@@ -205,12 +226,14 @@ def compare(
         if offer.suspicious:
             rejected.append(f"{offer.title}: flagged content ({'; '.join(offer.flags)})")
     reference = requirements.budget_max or max((o.price for o in eligible), default=1)
+    unstated = unstated_must_haves(requirements, offers)
+    required = [w for w in requirements.must_have if w not in unstated]
     for offer in eligible:
         excluded = [w for w in requirements.exclude if _has(offer, w)]
         if excluded:
             rejected.append(f"{offer.title}: matches excluded '{', '.join(excluded)}'")
             continue
-        missing = tuple(w for w in requirements.must_have if not _has(offer, w))
+        missing = tuple(w for w in required if not _has(offer, w))
         nice = tuple(w for w in requirements.nice_to_have if _has(offer, w))
         within = requirements.budget_max is None or offer.price <= requirements.budget_max
         value = 40 * max(0.0, 1 - offer.price / reference) if reference else 0
@@ -328,6 +351,11 @@ def recommend(
             f"{len(picks)} options from live search. Check the seller page before buying; "
             f"{low} pick(s) have few reviews."
         )
+    unstated = unstated_must_haves(requirements, offers)
+    if unstated and picks:
+        note = (
+            f"No listing mentions {', '.join(unstated)}; check the product page for it. " + note
+        )[:400]
     output = RecommendOutput(
         shortlist=tuple(picks),
         best_price=best,

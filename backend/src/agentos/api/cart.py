@@ -16,7 +16,7 @@ from agentos.domain.food import FOOD_CONTRACT
 from agentos.domain.governance import UserRole, require_operator
 from agentos.domain.missions import Mission, MissionStatus, StateConflict
 from agentos.domain.shopping import SHOPPING_CONTRACT
-from agentos.services.basket import GENERAL_STORE, split_items, store_for
+from agentos.services.basket import GENERAL_STORE, named_store, split_items, store_for
 from agentos.services.runtime import RuntimeRepository
 
 
@@ -69,7 +69,10 @@ def _shopping_plan(mission: Mission) -> list[tuple[str, list[CartItem]]]:
             pick = CartItem(name=query or title, query=query or title)
         else:  # sold elsewhere: find the same thing on Amazon by name
             pick = CartItem(name=query or title, query=query or title, title=title)
-        groups.setdefault(GENERAL_STORE, []).append(pick)
+        store = named_store(mission.goal) or GENERAL_STORE
+        if store != GENERAL_STORE:  # "... from blinkit": that store's search finds it by name
+            pick = CartItem(name=query or title, query=query or title)
+        groups.setdefault(store, []).append(pick)
     things = split_items(mission.goal)
     if len(things) > 1:
         for thing in things:

@@ -94,6 +94,16 @@ def test_a_shopping_result_names_every_cart_it_fills(demo_root: Path) -> None:
     assert blinkit["items"] == [{"name": "milk", "quantity": 2, "picked": False}]
 
 
+def test_the_pick_goes_to_the_store_the_goal_names(demo_root: Path) -> None:
+    api = TestClient(create_app(demo_root=demo_root), raise_server_exceptions=False)
+    goal = "buy ferrero rocher chocolates from blinkit"
+    mission = api.post("/workflows/shopping", json={"goal": goal, "query": "ferrero rocher"})
+    mission = api.post(f"/missions/{mission.json()['id']}/run", json={"expected_version": 1})
+    carts = api.get(f"/cart-bot/missions/{mission.json()['id']}/plan").json()["carts"]
+    assert [c["store"] for c in carts] == ["Blinkit"]
+    assert carts[0]["items"] == [{"name": "ferrero rocher", "quantity": 1, "picked": False}]
+
+
 @pytest.mark.parametrize(
     ("goal", "role"),
     [

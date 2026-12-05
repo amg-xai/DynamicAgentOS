@@ -94,12 +94,17 @@ def store_for(name: str) -> str:
     return GENERAL_STORE
 
 
+def named_store(goal: str) -> str | None:
+    """The one cart store the goal names ("... from blinkit"), or None (none, or several)."""
+    named = {v for k, v in _NAMED_STORE.items() if re.search(rf"\b{k}\b", goal, re.IGNORECASE)}
+    return next(iter(named)) if len(named) == 1 else None
+
+
 def split_items(goal: str) -> list[GoalItem]:
     """The separate things a goal names, in order. One thing gives a one-item list."""
     text = _BUDGET.sub(" ", " ".join(goal.split()))
     # A store you name wins over the guess: "... from amazon" puts everything there.
-    named = {v for k, v in _NAMED_STORE.items() if re.search(rf"\b{k}\b", text, re.IGNORECASE)}
-    chosen = next(iter(named)) if len(named) == 1 else None
+    chosen = named_store(text)
     text = re.sub(r"\bfor\s+(?:me|us|my \w+)\b", " ", text, flags=re.IGNORECASE)
     items: list[GoalItem] = []
     seen: set[str] = set()

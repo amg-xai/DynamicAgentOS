@@ -1,6 +1,7 @@
 """Cart bot: which listing it picks, which items it adds, and when it refuses (no browser)."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -138,3 +139,74 @@ def test_the_app_finds_cart_runs_it_did_not_start(tmp_path: Path) -> None:
     assert [j.id for j in bot.latest()] == ["b", "c"]  # the newest result's runs
     assert [j.id for j in bot.jobs_for("old")] == ["a"]
     assert "started" in bot.latest()[0].view()
+
+
+def test_the_bot_only_adds_a_listing_that_meets_your_requirements() -> None:
+    from agentos.adapters.cart_bot import best_listing, breaks_requirements, why_none
+
+    item = CartItem(
+        name="instant camera",
+        query="instant camera",
+        title="Fujifilm Instax Mini 12 Instant Camera",
+        max_price=15000,
+        exclude=("refurbished",),
+    )
+    listings = [
+        "Instax Mini Film 20 Shots\n₹1,299",  # shares words, but not the reviewed pick
+        "Fujifilm Instax Mini 12 Instant Camera (Refurbished)\n₹5,499",  # excluded
+        "Fujifilm Instax Mini 12 Instant Camera - Clay White\n₹16,999",  # over budget
+        "Fujifilm Instax Mini 12 Instant Camera - Pastel Blue\n₹7,599",
+    ]
+    assert best_listing(item, listings) == 3
+    assert breaks_requirements(item, listings[2]) == "₹16,999 is over your budget of ₹15,000"
+    assert "refurbished" in (breaks_requirements(item, listings[1]) or "")
+    assert why_none(item, listings[:3]).startswith("Not added: the closest listing")
+    # Without a reviewed pick, a listing must name at least half of what you asked for.
+    milk = CartItem(name="toned milk", query="toned milk")
+    assert best_listing(milk, ["Milk Bikis biscuits", "Amul Taaza Toned Milk 500 ml"]) == 1
+
+
+def test_must_haves_the_listings_state_are_kept_for_the_cart(tmp_path: Path) -> None:
+    from agentos.api.cart import _requirements
+
+    mission = SimpleNamespace(
+        tasks=[
+            SimpleNamespace(
+                id="requirements",
+                outputs={
+                    "requirements": {
+                        "query": "headphones",
+                        "budget_max": 5000,
+                        "currency": "INR",
+                        "must_have": ["anc", "analog lens"],
+                        "nice_to_have": [],
+                        "exclude": ["wired"],
+                        "notes": [],
+                    }
+                },
+            ),
+            SimpleNamespace(
+                id="search",
+                outputs={
+                    "offers": [
+                        {
+                            "id": "s1",
+                            "product_key": "x",
+                            "title": "Sony ANC headphones",
+                            "price": 4000,
+                            "currency": "INR",
+                            "seller": "Amazon",
+                            "url": "https://www.amazon.in/dp/B000000001",
+                            "specs": {},
+                            "review_snippets": [],
+                            "source": "search",
+                            "suspicious": False,
+                            "flags": [],
+                        }
+                    ]
+                },
+            ),
+        ]
+    )
+    reqs = _requirements(mission)  # type: ignore[arg-type]
+    assert reqs == {"max_price": 5000, "must_have": ("anc",), "exclude": ("wired",)}

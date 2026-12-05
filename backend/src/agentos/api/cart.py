@@ -16,7 +16,7 @@ from agentos.adapters.cart_bot import BOT_SITES, STORE_NAMES, CartBot, CartItem,
 from agentos.domain.food import FOOD_CONTRACT
 from agentos.domain.governance import UserRole, require_operator
 from agentos.domain.missions import Mission, MissionStatus, StateConflict
-from agentos.domain.shopping import SHOPPING_CONTRACT
+from agentos.domain.shopping import SHOPPING_CONTRACT, Offer, Requirements
 from agentos.services.basket import (
     GENERAL_STORE,
     GROCERY_STORE,
@@ -25,6 +25,7 @@ from agentos.services.basket import (
     store_for,
 )
 from agentos.services.runtime import RuntimeRepository
+from agentos.services.shopping import unstated_must_haves
 
 
 def _outputs(mission: Mission, task_id: str) -> dict[str, Any]:
@@ -66,6 +67,26 @@ def _sample(mission: Mission) -> bool:
     return _outputs(mission, "search").get("data_source") == "fixture"
 
 
+def _requirements(mission: Mission) -> dict[str, Any]:
+    """Your budget, excludes and the must-haves listings state, for the cart bot to hold
+    the store's listing to. A must-have no listing mentions was left for you to check, so the
+    store's listing is not held to it either."""
+    raw = _outputs(mission, "requirements").get("requirements") or {}
+    try:
+        req = Requirements.model_validate(raw)
+        offers = tuple(
+            Offer.model_validate(o) for o in _outputs(mission, "search").get("offers", [])
+        )
+    except ValueError:
+        return {}
+    unstated = unstated_must_haves(req, offers)
+    return {
+        "max_price": req.budget_max,
+        "must_have": tuple(w for w in req.must_have if w not in unstated),
+        "exclude": tuple(req.exclude),
+    }
+
+
 def _shopping_plan(mission: Mission) -> list[tuple[str, list[CartItem]]]:
     """The researched pick, plus every other thing the goal named, each in its store."""
     shortlist = _outputs(mission, "recommend").get("shortlist", [])
@@ -85,7 +106,7 @@ def _shopping_plan(mission: Mission) -> list[tuple[str, list[CartItem]]]:
         store = named_store(mission.goal) or GENERAL_STORE
         if store != GENERAL_STORE:  # "... from blinkit": that store's search finds it by name
             pick = CartItem(name=query or title, query=query or title)
-        groups.setdefault(store, []).append(pick)
+        groups.setdefault(store, []).append(replace(pick, **_requirements(mission)))
     things = split_items(mission.goal)
     if len(things) > 1:
         for thing in things:

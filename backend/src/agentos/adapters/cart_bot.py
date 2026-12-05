@@ -65,6 +65,10 @@ class CartItem:
     title: str | None = None  # the approved pick's listing title, when known
     quantity: int = 1  # packs to add
     url: str | None = None  # a product or search page on the store, when known
+    # Your requirements: a listing that breaks one is never added.
+    max_price: float | None = None
+    must_have: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
 
 
 @dataclass
@@ -74,6 +78,7 @@ class ItemResult:
     status: ItemStatus = "waiting"
     detail: str = ""
     link: str = ""  # where you can add it yourself if the bot cannot
+    matched: str = ""  # the store's title for what was added, checked against the cart
 
 
 @dataclass
@@ -126,23 +131,77 @@ def match_score(target: str, listing: str) -> float:
     return len(want & _words(listing)) / len(want)
 
 
+_PRICE = re.compile(r"(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)", re.IGNORECASE)
+
+
+def listing_price(text: str) -> float | None:
+    """The first price shown in a listing's text (the selling price comes first)."""
+    match = _PRICE.search(text)
+    return float(match.group(1).replace(",", "")) if match else None
+
+
+def _has_feature(feature: str, text: str) -> bool:
+    words = _words(re.sub(r"^[a-z ]{1,20}:\s*", "", feature.casefold()))
+    if not words:
+        return True
+    share = len(words & _words(text)) / len(words)
+    return share == 1 if len(words) < 3 else share >= 0.5
+
+
+def breaks_requirements(item: CartItem, text: str, price: float | None = None) -> str | None:
+    """Why this listing must not go in your cart, or None when it meets your requirements."""
+    words = _words(text)
+    for word in item.exclude:
+        if _words(word) and _words(word) <= words:
+            return f"it is {word}, which you excluded"
+    for feature in item.must_have:
+        if not _has_feature(feature, text):
+            return f"it doesn't list {feature}"
+    price = price if price is not None else listing_price(text)
+    if item.max_price is not None and price is not None and price > item.max_price + 0.5:
+        return f"₹{price:,.0f} is over your budget of ₹{item.max_price:,.0f}"
+    return None
+
+
+def names_item(item: CartItem, text: str) -> bool:
+    """Whether a listing is the thing asked for: most of the reviewed pick's title, or,
+    with no reviewed pick, at least half the words of what you asked for."""
+    if item.title:
+        return match_score(item.title, text) >= 0.6
+    return max(match_score(item.query, text), match_score(item.name, text)) >= 0.5
+
+
 def best_listing(item: CartItem, listings: list[str]) -> int | None:
-    """Index of the listing to add, or None if none names the item."""
+    """Index of the listing to add: the closest match that meets your requirements, or
+    None if none does."""
     scored = []
     for index, text in enumerate(listings):
+        if not names_item(item, text) or breaks_requirements(item, text):
+            continue
         by_title = match_score(item.title, text) if item.title else 0.0
         by_name = max(match_score(item.query, text), match_score(item.name, text))
-        if by_name == 0 and by_title < 0.5:
-            continue
         scored.append((by_title * 2 + by_name, -index, index))
     return max(scored)[2] if scored else None
+
+
+def why_none(item: CartItem, listings: list[str]) -> str:
+    """What to tell you when no listing could be added."""
+    named = [t for t in listings if names_item(item, t)]
+    if not named:
+        return f"No listing matches “{item.title or item.query}”"
+    reason = breaks_requirements(item, named[0])
+    return f"Not added: the closest listing doesn't meet your requirements ({reason})"
+
+
+def _listing_text(found: dict[str, Any]) -> str:
+    return f"{found.get('title', '')}\n{found.get('price', '')}"
 
 
 def pick_listing(item: CartItem, found: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The search result to add: the best organic match, or a sponsored (ad) one only when no
     organic result names the item."""
     for pool in ([f for f in found if not f.get("sponsored")], found):
-        index = best_listing(item, [str(f.get("title", "")) for f in pool])
+        index = best_listing(item, [_listing_text(f) for f in pool])
         if index is not None:
             return pool[index]
     return None
@@ -189,6 +248,17 @@ _MARK_PLUS = """
 """
 
 
+# The number on a product's "- 2 +" counter: how many the store has in the cart.
+_CARD_QTY = """
+(i) => {
+  const card = document.querySelector(`[data-agentos-card="${i}"]`);
+  if (!card) return null;
+  const n = (card.innerText || '').split('\\n').map(s => s.trim()).find(s => /^\\d{1,2}$/.test(s));
+  return n ? Number(n) : null;
+}
+"""
+
+
 # Amazon search results: each product's ASIN and title.
 _AMAZON_RESULTS = """
 () => [...document.querySelectorAll('[data-component-type="s-search-result"][data-asin]')]
@@ -196,6 +266,7 @@ _AMAZON_RESULTS = """
   .map(r => ({
     asin: r.dataset.asin,
     title: (r.querySelector('h2') || {}).innerText || '',
+    price: (r.querySelector('.a-price .a-offscreen') || {}).textContent || '',
     sponsored: !!r.querySelector('.puis-sponsored-label-text, .s-sponsored-label-text')
       || /^\s*Sponsored/.test((r.querySelector('[data-cy="title-recipe"]') || {}).innerText || ''),
   }))
@@ -305,6 +376,8 @@ class CartBot:
             job.state = "adding"
         job.cart_url = CART_URLS[job.site]
         self._open_cart(page, job)
+        if job.site == "amazon_in":
+            self._confirm_amazon_cart(page, job)
         added = sum(1 for r in job.items if r.status == "added")
         job.state = "done"
         job.message = (
@@ -378,11 +451,20 @@ class CartBot:
             listings = page.evaluate(_MARK_ADDS)
         index = best_listing(item, listings)
         if index is None:
-            result.status, result.detail = "not_found", f"No listing for “{item.query}”"
+            result.status, result.detail = "not_found", why_none(item, listings)
             return
         page.locator(f'[data-agentos-add="{index}"]').first.click(timeout=10_000)
         page.wait_for_timeout(int(STEP_PAUSE * 1000))
         self._check(page, job)
+        if not self._in_cart(page, index):  # a slow store: press Add once more, then check
+            add = page.locator(f'[data-agentos-add="{index}"]')
+            if add.count() and add.first.is_visible():
+                add.first.click(timeout=10_000)
+                page.wait_for_timeout(int(STEP_PAUSE * 1500))
+            if not self._in_cart(page, index):
+                result.status = "failed"
+                result.detail = "The store didn't take it into the cart; add it yourself"
+                return
         added = 1
         for _ in range(item.quantity - 1):
             if not page.evaluate(_MARK_PLUS, index):
@@ -394,10 +476,25 @@ class CartBot:
             )
             page.wait_for_timeout(int(STEP_PAUSE * 700))
             added += 1
+        shown = page.evaluate(_CARD_QTY, index)
+        if isinstance(shown, int) and shown > 0:
+            added = shown  # what the store's counter says, not how often it was pressed
         result.status = "added"
         result.detail = f"{added} × {_first_line(listings[index])}"
         if added < item.quantity:
             result.detail += f" (add {item.quantity - added} more yourself)"
+
+    def _in_cart(self, page: Any, index: int) -> bool:
+        """After Add, a store shows a "- 1 +" counter on the product: proof it is in the cart."""
+        for _ in range(3):
+            if page.evaluate(_MARK_PLUS, index):
+                page.evaluate(
+                    "() => document.querySelectorAll('[data-agentos-plus]')"
+                    ".forEach(e => e.removeAttribute('data-agentos-plus'))"
+                )
+                return True
+            page.wait_for_timeout(1000)
+        return False
 
     # -------------------------------------------------------------- Amazon
 
@@ -413,25 +510,40 @@ class CartBot:
             asin = str(chosen["asin"])
         self._go(page, f"https://www.amazon.in/dp/{asin}", job)
         title = page.locator("#productTitle").first.inner_text(timeout=10_000).strip()
+        if not names_item(item, title):
+            result.status = "not_found"
+            result.detail = f"Not added: the product page is a different item ({title[:80]})"
+            return
+        price = listing_price(_amazon_price(page))
+        reason = breaks_requirements(item, title, price)
+        if reason:
+            result.status, result.detail = "not_found", f"Not added: {reason}"
+            return
         if item.quantity > 1 and page.locator("select#quantity").count():
             try:
                 page.select_option("select#quantity", str(min(item.quantity, 10)))
             except Exception:
                 pass  # some listings cap the quantity; one is still added
-        button = page.locator("#add-to-cart-button").first
-        if not button.count():
-            result.status, result.detail = "not_found", "This product cannot be added right now"
+        button = _visible(page, _ADD_TO_CART)
+        if button is None:
+            result.status = "not_found"
+            result.detail = (
+                "Amazon shows no Add to Cart for this product right now (out of stock or only "
+                "other sellers' offers); open the link to choose one"
+            )
             return
         before = _cart_count(page)
-        button.click(timeout=10_000)
+        _press(page, button)
         page.wait_for_timeout(int(STEP_PAUSE * 1500))
-        # Decline add-on offers (warranty, protection plans) if Amazon shows them.
-        for label in ("No Thanks", "No thanks", "Skip"):
-            choice = page.get_by_role("button", name=label)
-            if choice.count():
-                choice.first.click(timeout=5_000)
+        # Decline add-on offers (warranty, protection plans) if Amazon shows them. They never
+        # block the item: it is already in the cart, and the cart check below confirms it.
+        decline = _visible(page, _DECLINE_ADD_ONS)
+        if decline is not None:
+            try:
+                _press(page, decline)
                 page.wait_for_timeout(800)
-                break
+            except Exception:
+                pass
         self._check(page, job)
         if before is not None and (_cart_count(page) or 0) <= before:
             page.goto(CART_URLS["amazon_in"], wait_until="domcontentloaded", timeout=45_000)
@@ -439,6 +551,22 @@ class CartBot:
                 result.status, result.detail = "failed", "Amazon did not take it into the cart"
                 return
         result.status, result.detail = "added", f"{item.quantity} × {title[:90]}"
+        result.matched = title
+
+    def _confirm_amazon_cart(self, page: Any, job: CartJob) -> None:
+        """On the cart page, every item reported added must really be there."""
+        try:
+            text = page.locator("#sc-active-cart").first.inner_text(timeout=10_000)
+        except Exception:
+            text = ""
+        for result in job.items:
+            if result.status != "added" or not result.matched or not text:
+                continue
+            if match_score(result.matched, text) < 0.6:
+                result.status = "failed"
+                result.detail = (
+                    f"Not in your cart after adding: {result.matched[:80]}; add it yourself"
+                )
 
     def _open_cart(self, page: Any, job: CartJob) -> None:
         try:
@@ -471,6 +599,59 @@ def _alive(context: Any) -> bool:
         return any(not page.is_closed() for page in context.pages)
     except Exception:
         return False
+
+
+# Amazon's Add to Cart: a product page can hold several (some hidden, e.g. in a collapsed
+# offer), so the first one shown is pressed, never just the first in the page.
+_ADD_TO_CART = (
+    "#add-to-cart-button",
+    "input[name='submit.add-to-cart']",
+    "#add-to-cart-button-ubb",
+)
+_DECLINE_ADD_ONS = (
+    "#attachSiNoCoverage input",
+    "#attachSiNoCoverage",
+    "button:has-text('No Thanks')",
+    "button:has-text('No thanks')",
+    "input[aria-labelledby='attachSiNoCoverage-announce']",
+)
+
+
+def _visible(page: Any, selectors: tuple[str, ...]) -> Any | None:
+    """The first element on show matching any of the selectors, or None."""
+    for selector in selectors:
+        try:
+            found = page.locator(f"{selector} >> visible=true")
+            if found.count():
+                return found.first
+        except Exception:
+            continue
+    return None
+
+
+def _press(page: Any, element: Any) -> None:
+    """Click it; if something covers it (a banner, a pop-up), click it directly instead."""
+    try:
+        element.scroll_into_view_if_needed(timeout=5_000)
+        element.click(timeout=8_000)
+    except Exception:
+        element.evaluate("el => el.click()")
+
+
+def _amazon_price(page: Any) -> str:
+    """The product page's selling price text, or "" when it shows none."""
+    for selector in (
+        "#corePriceDisplay_desktop_feature_div .a-price .a-offscreen",
+        "#corePrice_feature_div .a-price .a-offscreen",
+        "#apex_desktop .a-price .a-offscreen",
+    ):
+        try:
+            found = page.locator(selector)
+            if found.count():
+                return f"₹{found.first.text_content(timeout=3_000) or ''}".replace("₹₹", "₹")
+        except Exception:
+            continue
+    return ""
 
 
 def _cart_count(page: Any) -> int | None:

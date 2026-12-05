@@ -192,7 +192,14 @@ export interface TripStop {
   arrive: string;
   lat: number;
   lon: number;
+  /** The place's own site, when one is listed; "" otherwise. */
+  website: string;
+  map: string;
 }
+/** Only plain web addresses become links. */
+const web = (v: unknown): string => (/^https?:\/\/[^\s<>"']+$/.test(str(v)) ? str(v) : "");
+const mapLink = (name: string, lat: number, lon: number): string =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} @${lat.toFixed(5)},${lon.toFixed(5)}`)}`;
 export interface TripView {
   centre: { name: string; lat: number; lon: number } | null;
   days: { date: string; stops: TripStop[]; notes: string[] }[];
@@ -201,6 +208,8 @@ export interface TripView {
   budget: number | null;
   currency: string;
   verdict: string;
+  /** What to book, with where to check it. Nothing is booked by AgentOS. */
+  bookings: { what: string; url: string }[];
 }
 
 /** `budgetMax` is the budget you gave (a task input), if any; it is never guessed. */
@@ -216,7 +225,9 @@ export function tripView(o: Outputs, budgetMax: number | null = null): TripView 
         const p = places.get(str(s.attraction_id));
         const lat = num(p?.lat);
         const lon = num(p?.lon);
-        return lat === null || lon === null ? null : { id: str(s.attraction_id), name: str(s.name), arrive: str(s.arrive).slice(0, 5), lat, lon };
+        if (lat === null || lon === null) return null;
+        const name = str(s.name);
+        return { id: str(s.attraction_id), name, arrive: str(s.arrive).slice(0, 5), lat, lon, website: web(s.website) || web(p?.website), map: web(s.map_url) || mapLink(name, lat, lon) };
       })
       .filter((s): s is TripStop => s !== null),
   }));
@@ -233,6 +244,7 @@ export function tripView(o: Outputs, budgetMax: number | null = null): TripView 
     budget: budgetMax,
     currency: str(budget.currency) || "INR",
     verdict: str(o.review?.verdict),
+    bookings: arr(o.review?.checklist).map((c) => ({ what: str(c.what), url: web(c.url) })).filter((c) => c.what),
   };
 }
 

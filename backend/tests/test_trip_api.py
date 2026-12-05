@@ -50,8 +50,10 @@ def test_trip_journey_offline(demo_root: Path) -> None:
     checklist = content(api, mission["id"], "booking-checklist.md")
     assert "AgentOS never books or pays" in checklist
     assert "Needs your confirmation" in checklist
-    # Planned in AgentOS: the checklist never redirects to a booking site.
-    assert "https://" not in checklist and "redbus.in" not in checklist
+    # Each booking links to where to check it; AgentOS still books nothing itself.
+    assert "https://www.redbus.in/" in checklist
+    assert "https://www.booking.com/searchresults.html?ss=Jaipur&checkin=" in checklist
+    assert "[map](https://www.google.com/maps/search/?api=1&query=" in itinerary
     assert content(api, mission["id"], "costs.csv").startswith("item,label,amount")
     (approval,) = api.get(f"/missions/{mission['id']}/approvals").json()
     done = api.post(

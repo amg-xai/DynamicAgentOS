@@ -49,6 +49,18 @@ describe("role showcases from real recorded outputs", () => {
     expect(v.budget).toBeNull();
     expect(v.total).toBeGreaterThan(0);
     expect(tripView(outputsOf("trip"), 20000)!.budget).toBe(20000);
+    // Every stop links to a map (older runs included); bookings carry only web links.
+    const stops = v.days.flatMap((d) => d.stops);
+    expect(stops.every((s) => s.map.startsWith("https://www.google.com/maps/search/?api=1&query="))).toBe(true);
+    expect(v.bookings.every((b) => b.url === "" || b.url.startsWith("https://"))).toBe(true);
+    const withLinks = tripView({
+      ...outputsOf("trip"),
+      review: { checklist: [{ what: "Book stay", url: "https://www.booking.com/searchresults.html?ss=Jaipur" }, { what: "Bad", url: "javascript:alert(1)" }] },
+    })!;
+    expect(withLinks.bookings).toEqual([
+      { what: "Book stay", url: "https://www.booking.com/searchresults.html?ss=Jaipur" },
+      { what: "Bad", url: "" },
+    ]);
     const at = project([{ lat: 0, lon: 0 }, { lat: 1, lon: 2 }]);
     const p = at({ lat: 1, lon: 2 });
     expect(p.x).toBeCloseTo(0.9);

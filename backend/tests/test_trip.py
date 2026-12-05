@@ -351,3 +351,32 @@ def test_overpass_timeout_remark_is_a_failure_not_an_empty_city(
     http = IntegrationHttpClient(transport=httpx.MockTransport(handler), sleep=no_sleep)
     places = asyncio.run(PlacesProvider(http).call("search", {"destination": "Z", "limit": 5}))
     assert [a["name"] for a in places["attractions"]] == ["Fort"]
+
+
+def test_a_listed_website_is_kept_only_if_it_is_a_plain_web_address() -> None:
+    from agentos.integrations.travel import web_link
+
+    assert web_link("https://hawamahal.example/visit") == "https://hawamahal.example/visit"
+    assert web_link("https://a.example; https://b.example") == "https://a.example"
+    assert web_link("javascript:alert(1)") == "" and web_link(None) == ""
+
+
+def test_links_point_at_the_place_and_your_dates() -> None:
+    from datetime import date
+
+    from agentos.domain.trip import TripRequest
+    from agentos.services.trip import map_link, search_link
+
+    assert map_link("Hawa Mahal", 26.92, 75.83).startswith(
+        "https://www.google.com/maps/search/?api=1&query=Hawa+Mahal+%4026.92000%2C75.83000"
+    )
+    request = TripRequest(
+        goal="Jaipur weekend",
+        destination="Jaipur",
+        start_date=date(2026, 12, 19),
+        days=3,
+        travellers=2,
+    )
+    hotel = search_link("hotel", request, 2, 1)
+    assert "ss=Jaipur&checkin=2026-12-19&checkout=2026-12-21&group_adults=2&no_rooms=1" in hotel
+    assert search_link("bus", request, 2, 1) == ""

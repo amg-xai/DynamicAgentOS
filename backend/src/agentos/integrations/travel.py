@@ -44,6 +44,14 @@ ATTRACTIONS_TTL = 24 * 3600.0
 _attractions_cache: dict[str, tuple[float, Any]] = {}
 
 
+def web_link(value: Any) -> str:
+    """A listed website, only if it is a plain http(s) address."""
+    text = str(value or "").strip().split(";")[0].strip()
+    if not re.fullmatch(r"https?://[^\s<>\"']{3,490}", text):
+        return ""
+    return text
+
+
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:64] or "place"
 
@@ -97,6 +105,9 @@ class PlacesProvider:
                     "entry_fee": float(fee.group(1).replace(",", "")) if fee else 0.0,
                     "visit_minutes": 90,
                     "popularity": 60 if ("wikipedia" in tags or "wikidata" in tags) else 20,
+                    "website": web_link(
+                        tags.get("website") or tags.get("contact:website") or tags.get("url")
+                    ),
                 },
             )
         ranked = sorted(attractions.values(), key=lambda a: (-a["popularity"], a["name"]))

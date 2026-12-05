@@ -54,6 +54,7 @@ class Attraction(Definition):
     entry_fee: float = Field(default=0, ge=0, le=100_000)
     visit_minutes: int = Field(default=90, ge=15, le=480)
     popularity: int = Field(default=0, ge=0, le=100)
+    website: str = Field(default="", max_length=500)  # the place's own site, if listed
 
 
 class Center(Definition):
@@ -115,6 +116,8 @@ class Stop(Definition):
     visit_minutes: int = Field(ge=15, le=480)
     entry_fee: float = Field(ge=0)
     opening_hours: str = Field(max_length=200)
+    website: str = Field(default="", max_length=500)
+    map_url: str = Field(default="", max_length=500)
 
 
 class Day(Definition):

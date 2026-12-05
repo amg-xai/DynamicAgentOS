@@ -10,6 +10,7 @@ import math
 import re
 from datetime import date, datetime, time, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from agentos.domain.trip import (
     Attraction,
@@ -100,6 +101,43 @@ def fits_hours(spec: str, day: date, start: time, end: time) -> bool | None:
 # ------------------------------------------------------------------ research
 
 
+_WEB = re.compile(r"https?://[^\s<>\"']{3,490}")
+
+
+def _web(value: Any) -> str:
+    text = str(value or "").strip()
+    return text if _WEB.fullmatch(text) else ""
+
+
+def map_link(name: str, lat: float, lon: float) -> str:
+    """A map search for the place, pinned near its coordinates."""
+    return "https://www.google.com/maps/search/?" + urlencode(
+        {"api": 1, "query": f"{name} @{lat:.5f},{lon:.5f}"[:300]}
+    )
+
+
+def search_link(kind: str, request: TripRequest, nights: int, rooms: int) -> str:
+    """Where to look up real options for a pick that came without its own page: a hotel
+    search for your dates, or a flight search for your route. Nothing is booked."""
+    checkout = request.start_date + timedelta(days=max(1, nights))
+    if kind == "hotel":
+        return "https://www.booking.com/searchresults.html?" + urlencode(
+            {
+                "ss": request.destination,
+                "checkin": request.start_date.isoformat(),
+                "checkout": checkout.isoformat(),
+                "group_adults": request.travellers,
+                "no_rooms": rooms,
+            }
+        )
+    if kind == "flight":
+        origin = request.origin_iata or request.origin or ""
+        target = request.destination_iata or request.destination
+        query = f"Flights from {origin} to {target} on {request.start_date.isoformat()}"
+        return "https://www.google.com/travel/flights?" + urlencode({"q": query})
+    return ""
+
+
 def research(raw: dict[str, Any], request: TripRequest, source: str, notice: str) -> ResearchOutput:
     interests = [i.lower() for i in request.interests]
     attractions: list[Attraction] = []
@@ -125,6 +163,7 @@ def research(raw: dict[str, Any], request: TripRequest, source: str, notice: str
                         "category": sanitise(str(item.get("category", "")), 60),
                         "opening_hours": sanitise(str(item.get("opening_hours", "")), 200),
                         "popularity": min(100, int(item.get("popularity", 0)) + boost),
+                        "website": _web(item.get("website")),
                     }
                 )
             )
@@ -260,6 +299,18 @@ def transport_and_stay(
         )
         stay_options = _options(hotels_raw, budget.nights * budget.rooms, cap, hotel_source)
         notes.append(f"Stay totals cover {budget.nights} night(s) x {budget.rooms} room(s).")
+    transport_options = [
+        o if o.url else o.model_copy(update={"url": search_link(o.kind, request, 0, 1)})
+        for o in transport_options
+    ]
+    stay_options = [
+        o
+        if o.url
+        else o.model_copy(
+            update={"url": search_link("hotel", request, budget.nights, budget.rooms)}
+        )
+        for o in stay_options
+    ]
     transport, transport_alt = choose(transport_options)
     stay, stay_alt = choose(stay_options)
     for chosen, label in ((transport, "transport"), (stay, "stay")):
@@ -405,6 +456,8 @@ def itinerary(
                     visit_minutes=candidate.visit_minutes,
                     entry_fee=candidate.entry_fee,
                     opening_hours=candidate.opening_hours,
+                    website=candidate.website,
+                    map_url=map_link(candidate.name, candidate.lat, candidate.lon),
                 )
             )
             travel_total += round(travel)
@@ -484,7 +537,7 @@ def review(request: TripRequest, inputs: dict[str, Any]) -> ReviewOutput:
             BookingItem(
                 what=f"Book {transport.kind}: {transport.name}",
                 how=f"Needs your confirmation. {transport.detail}"[:400],
-                url="",  # planned in AgentOS: no redirect to a booking site
+                url=transport.url,  # where to check and book; AgentOS books nothing
             )
         )
     if stay is not None:
@@ -495,7 +548,7 @@ def review(request: TripRequest, inputs: dict[str, Any]) -> ReviewOutput:
                     f"Needs your confirmation for {budget.nights} night(s) "
                     f"x {budget.rooms} room(s)."
                 ),
-                url="",  # planned in AgentOS: no redirect to a booking site
+                url=stay.url,
             )
         )
     for day in days:
@@ -505,7 +558,7 @@ def review(request: TripRequest, inputs: dict[str, Any]) -> ReviewOutput:
                     BookingItem(
                         what=f"Tickets: {stop.name} ({day.date:%d %b})",
                         how="Buy at the gate; verify opening hours.",
-                        url="",
+                        url=stop.website,
                     )
                 )
     output = ReviewOutput(
@@ -639,9 +692,14 @@ def render_itinerary(request: TripRequest, inputs: dict[str, Any], output: Revie
         for stop in day.stops:
             fee = f", entry about {stop.entry_fee:,.0f}" if stop.entry_fee else ""
             hours = f" (hours: {stop.opening_hours})" if stop.opening_hours else ""
+            links = " ".join(
+                f"[{label}]({url})"
+                for label, url in (("website", stop.website), ("map", stop.map_url))
+                if url
+            )
             lines.append(
                 f"- {stop.arrive:%H:%M}-{stop.depart:%H:%M} **{stop.name}**: "
-                f"{stop.travel_minutes} min travel{fee}{hours}"
+                f"{stop.travel_minutes} min travel{fee}{hours}" + (f" {links}" if links else "")
             )
         lines.append(f"- Travel today: about {day.travel_minutes} min")
     unscheduled = inputs.get("unscheduled") or []

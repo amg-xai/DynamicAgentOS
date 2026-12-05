@@ -158,6 +158,12 @@
                   "minimum": 0,
                   "title": "Popularity",
                   "type": "integer"
+                },
+                "website": {
+                  "default": "",
+                  "maxLength": 500,
+                  "title": "Website",
+                  "type": "string"
                 }
               },
               "required": [
@@ -337,6 +343,12 @@
                   "minimum": 0,
                   "title": "Popularity",
                   "type": "integer"
+                },
+                "website": {
+                  "default": "",
+                  "maxLength": 500,
+                  "title": "Website",
+                  "type": "string"
                 }
               },
               "required": [
@@ -1140,6 +1152,12 @@
                   "minimum": 0,
                   "title": "Popularity",
                   "type": "integer"
+                },
+                "website": {
+                  "default": "",
+                  "maxLength": 500,
+                  "title": "Website",
+                  "type": "string"
                 }
               },
               "required": [
@@ -1376,6 +1394,18 @@
                       "opening_hours": {
                         "maxLength": 200,
                         "title": "Opening Hours",
+                        "type": "string"
+                      },
+                      "website": {
+                        "default": "",
+                        "maxLength": 500,
+                        "title": "Website",
+                        "type": "string"
+                      },
+                      "map_url": {
+                        "default": "",
+                        "maxLength": 500,
+                        "title": "Map Url",
                         "type": "string"
                       }
                     },
@@ -2017,6 +2047,18 @@
                       "opening_hours": {
                         "maxLength": 200,
                         "title": "Opening Hours",
+                        "type": "string"
+                      },
+                      "website": {
+                        "default": "",
+                        "maxLength": 500,
+                        "title": "Website",
+                        "type": "string"
+                      },
+                      "map_url": {
+                        "default": "",
+                        "maxLength": 500,
+                        "title": "Map Url",
                         "type": "string"
                       }
                     },

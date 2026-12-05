@@ -6,6 +6,7 @@ import { project, type TripView } from "./views";
 
 const money = (n: number, c: string) => `${c === "INR" ? "₹" : `${c} `}${Math.round(n).toLocaleString("en-IN")}`;
 const COSTS = ["#ffb020", "#fb923c", "#f472b6", "#a3e635", "#3df5ff", "#8b5cf6"];
+const LINK = "text-[11px] text-[#ffb020] underline-offset-2 hover:underline";
 const DATE = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 export default function TripShowcase({ view }: { view: TripView }) {
@@ -67,6 +68,43 @@ export default function TripShowcase({ view }: { view: TripView }) {
             {DATE.format(new Date(`${current.date}T00:00:00Z`))} · {current.stops.map((s) => `${s.arrive} ${s.name}`).join(" → ") || "no stops"}
             {current.notes[0] ? ` · ${current.notes[0]}` : ""}
           </p>
+        )}
+        {current && current.stops.length > 0 && (
+          <ol className="mt-2 space-y-1 text-[12px]" aria-label={`Stops on day ${day + 1}`}>
+            {current.stops.map((s, i) => (
+              <li key={s.id} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-mono text-[11px] text-slate-500">{s.arrive}</span>
+                <span className="text-slate-200">
+                  {i + 1}. {s.name}
+                </span>
+                {s.website && (
+                  <a href={s.website} target="_blank" rel="noopener noreferrer" className={LINK}>
+                    Website
+                  </a>
+                )}
+                <a href={s.map} target="_blank" rel="noopener noreferrer" className={LINK}>
+                  Map
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
+        {view.bookings.length > 0 && (
+          <div className="mt-3">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-slate-400">Book these yourself</div>
+            <ul className="mt-1 space-y-0.5 text-[12px]">
+              {view.bookings.map((b) => (
+                <li key={b.what} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-slate-300">{b.what}</span>
+                  {b.url && (
+                    <a href={b.url} target="_blank" rel="noopener noreferrer" className={LINK}>
+                      Open site
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
       <div>

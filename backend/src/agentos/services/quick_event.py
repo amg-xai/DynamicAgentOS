@@ -152,6 +152,8 @@ def parse_event(goal: str, now: datetime) -> QuickEvent:
     title = _FILLER.sub(" ", text)
     title = re.sub(r"\b(?:on|at|for|from|by)\s*$", "", " ".join(title.split()), flags=re.I)
     title = re.sub(r"^(?:on|at|for|to|a|an)\b\s*", "", title, flags=re.I).strip(" ,.-:")
+    # "tomorrow is my holiday": once the date is cut out, "is my" is left over, not the title.
+    title = re.sub(r"^(?:is|are|will be)\s+(?:my\s+|our\s+)?", "", title, flags=re.I)
     if not title:
         raise MissionValidationError("Say what the event is, e.g. 'dentist friday 5pm'")
     start = datetime.combine(on, at, now.tzinfo)

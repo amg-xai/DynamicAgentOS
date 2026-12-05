@@ -39,7 +39,7 @@ def test_it_reads_the_event_from_the_goal(
 def test_a_missing_time_is_said_not_hidden() -> None:
     event = parse_event("tomorrow is my holiday, map it on the calendar", NOW)
     assert event.start.strftime("%Y-%m-%d %H:%M") == "2026-12-05 10:00"
-    assert event.summary == "Is my holiday"
+    assert event.summary == "Holiday"
     assert "no time given" in event.describe()
 
 

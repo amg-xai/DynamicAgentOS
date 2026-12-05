@@ -7,6 +7,10 @@ from pathlib import Path
 
 import pytest
 
+# This adapter loads the developer's .env when first imported. Import it now, before any test,
+# so the variables it adds are there for _isolated_env to clear, not added mid-test.
+import agentos.adapters.groq_adapter  # noqa: F401
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -54,6 +58,14 @@ def _isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "AGENTOS_LIVE_REQUEST_POLICY",
         "AGENTOS_LIVE_REQUEST_LEDGER",
         "AGENTOS_GROQ_MODEL",
+        # A developer's server-mode settings (public address, sign-in) stay out of tests.
+        "AGENTOS_PUBLIC_ORIGIN",
+        "RENDER_EXTERNAL_URL",
+        "AGENTOS_ADMIN_PASSWORD",
+        "AGENTOS_OWNER_EMAIL",
+        "AGENTOS_GOOGLE_LOGIN_ON_SERVER",
+        "AGENTOS_LOGIN_GOOGLE_CLIENT_ID",
+        "AGENTOS_LOGIN_GOOGLE_CLIENT_SECRET",
     ):
         monkeypatch.delenv(name, raising=False)
 

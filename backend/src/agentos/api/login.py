@@ -182,22 +182,32 @@ class GoogleLogin:
         self.owner_lookup = owner_lookup
         self.transport = transport
 
-    @property
-    def client_id(self) -> str:
-        return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    def client_for(self, host: str) -> tuple[str, str] | None:
+        """The Google client (id, secret) sign-in uses at this address, or None.
 
-    @property
-    def configured(self) -> bool:
-        return bool(self.client_id and os.environ.get("GOOGLE_CLIENT_SECRET", "").strip())
+        On this computer: the installed-app client AgentOS uses for mail and calendar, which
+        accepts any loopback address. At a public address: a web client registered with that
+        address's callback (AGENTOS_LOGIN_GOOGLE_CLIENT_ID/SECRET), kept apart so the mail
+        and calendar sign-in stays on its own client. AGENTOS_GOOGLE_LOGIN_ON_SERVER=1 uses
+        the main client everywhere (when it is itself a web client).
+        """
+        main = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
+        web = ("AGENTOS_LOGIN_GOOGLE_CLIENT_ID", "AGENTOS_LOGIN_GOOGLE_CLIENT_SECRET")
+        if host in _LOOPBACK:
+            names = main
+        elif os.environ.get(web[0], "").strip():
+            names = web
+        elif os.environ.get("AGENTOS_GOOGLE_LOGIN_ON_SERVER") == "1":
+            names = main
+        else:
+            return None
+        client_id, secret = (os.environ.get(n, "").strip() for n in names)
+        return (client_id, secret) if client_id and secret else None
 
     def usable_at(self, host: str) -> bool:
-        # The installed-app Google client accepts any address on this computer. A server needs
-        # a web client with its callback registered (AGENTOS_GOOGLE_LOGIN_ON_SERVER=1).
-        if not self.configured:
-            return False
-        return host in _LOOPBACK or os.environ.get("AGENTOS_GOOGLE_LOGIN_ON_SERVER") == "1"
+        return self.client_for(host) is not None
 
-    def start(self, redirect_uri: str, owner_hint: str | None) -> tuple[str, str]:
+    def start(self, client_id: str, redirect_uri: str, owner_hint: str | None) -> tuple[str, str]:
         """The Google address to send the browser to, and the state cookie to set."""
         state = secrets.token_urlsafe(24)
         verifier = secrets.token_urlsafe(48)
@@ -207,7 +217,7 @@ class GoogleLogin:
             .decode()
         )
         query = {
-            "client_id": self.client_id,
+            "client_id": client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
             "scope": "openid email",
@@ -229,15 +239,17 @@ class GoogleLogin:
         found = await self.owner_lookup()
         return found.strip().lower() if found else None
 
-    async def finish(self, code: str, redirect_uri: str, verifier: str) -> str:
+    async def finish(
+        self, app_client: tuple[str, str], code: str, redirect_uri: str, verifier: str
+    ) -> str:
         """The signed-in Google address, verified by Google."""
         async with httpx.AsyncClient(timeout=15, transport=self.transport) as client:
             token = await client.post(
                 GOOGLE_TOKEN,
                 data={
                     "code": code,
-                    "client_id": self.client_id,
-                    "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+                    "client_id": app_client[0],
+                    "client_secret": app_client[1],
                     "redirect_uri": redirect_uri,
                     "grant_type": "authorization_code",
                     "code_verifier": verifier,
@@ -250,7 +262,7 @@ class GoogleLogin:
             info = await client.get(GOOGLE_TOKENINFO, params={"id_token": id_token})
         claims: dict[str, Any] = info.json() if info.status_code == 200 else {}
         if (
-            claims.get("aud") != self.client_id
+            claims.get("aud") != app_client[0]
             or claims.get("iss") not in _ISSUERS
             or str(claims.get("email_verified")).lower() != "true"
             or not claims.get("email")
@@ -415,6 +427,10 @@ def install_login(
         return signed_in(request, RedirectResponse("/app/control/", status_code=303))
 
     def callback_url(request: Request) -> str:
+        # Behind a proxy or tunnel the backend sees plain http: use the public https address.
+        origin = public_origin()
+        if origin is not None and urlsplit(origin).hostname == host_of(request):
+            return f"{origin}/login/google/callback"
         return f"{request.url.scheme}://{request.headers.get('host', '')}/login/google/callback"
 
     @app.get("/login/google", include_in_schema=False)
@@ -422,7 +438,9 @@ def install_login(
         if google is None or not google_ok(request):
             return page(request, "Google sign-in is not available here.", 404)
         owner = await google.owner(auth.owner_email)
-        url, state = google.start(callback_url(request), owner)
+        client = google.client_for(host_of(request))
+        assert client is not None  # google_ok checked it
+        url, state = google.start(client[0], callback_url(request), owner)
         response = RedirectResponse(url, status_code=303)
         # Lax: Google sends the browser back from its own site.
         response.set_cookie(
@@ -452,7 +470,9 @@ def install_login(
         if not (state and verifier and code and hmac.compare_digest(state, returned)):
             return page(request, "That sign-in link expired. Try again.", 400)
         try:
-            email = await google.finish(code, callback_url(request), verifier)
+            client = google.client_for(host_of(request))
+            assert client is not None  # google_ok checked it
+            email = await google.finish(client, code, callback_url(request), verifier)
         except (LoginRefused, httpx.HTTPError, ValueError) as exc:
             message = str(exc) if isinstance(exc, LoginRefused) else "Google could not be reached."
             return page(request, message, 502)

@@ -69,12 +69,15 @@ def test_the_desktop_app_uses_its_session_code(
     assert app.get("/missions").status_code == 200
 
 
-def fake_google(email: str, audience: str = CLIENT_ID) -> httpx.MockTransport:
+def fake_google(
+    email: str, audience: str = CLIENT_ID, callback: str = f"{LOCAL}/login/google/callback"
+) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/token":
             form = parse_qs(request.content.decode())
             assert form["code"] == ["the-code"] and form["code_verifier"][0]
-            assert form["redirect_uri"] == [f"{LOCAL}/login/google/callback"]
+            assert form["redirect_uri"] == [callback]
+            assert form["client_id"] == [audience]
             return httpx.Response(200, json={"id_token": "signed-by-google"})
         if request.url.path == "/tokeninfo":
             return httpx.Response(
@@ -155,3 +158,54 @@ def test_a_forged_return_from_google_is_refused(
     back = api.get("/login/google/callback", params={"state": "guessed", "code": "the-code"})
     assert back.status_code == 400
     assert api.get("/missions").status_code == 401
+
+
+PUBLIC = "https://agentos.example.com"
+WEB_CLIENT = "agentos-web.apps.googleusercontent.com"
+
+
+def public_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, web: bool) -> TestClient:
+    """Reached at a public https address through a tunnel that speaks plain http."""
+    monkeypatch.setenv("AGENTOS_PUBLIC_ORIGIN", PUBLIC)
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", CLIENT_ID)
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+    if web:
+        monkeypatch.setenv("AGENTOS_LOGIN_GOOGLE_CLIENT_ID", WEB_CLIENT)
+        monkeypatch.setenv("AGENTOS_LOGIN_GOOGLE_CLIENT_SECRET", "web-secret")
+
+    async def owner() -> str | None:
+        return OWNER
+
+    app = FastAPI()
+
+    @app.get("/missions")
+    def missions() -> list[str]:
+        return []
+
+    callback = f"{PUBLIC}/login/google/callback"
+    google = GoogleLogin(owner_lookup=owner, transport=fake_google(OWNER, WEB_CLIENT, callback))
+    install_login(app, Auth(tmp_path / "auth.json"), google=google, server=True)
+    return TestClient(app, base_url="http://agentos.example.com", follow_redirects=False)
+
+
+def test_a_public_address_signs_in_with_its_own_web_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = public_app(tmp_path, monkeypatch, web=True)
+    assert "Continue with Google" in api.get("/login").text
+    query = parse_qs(urlsplit(api.get("/login/google").headers["location"]).query)
+    # The web client, not the mail and calendar one; the https callback, not the tunnel's http.
+    assert query["client_id"] == [WEB_CLIENT]
+    assert query["redirect_uri"] == [f"{PUBLIC}/login/google/callback"]
+    back = api.get(
+        "/login/google/callback", params={"state": query["state"][0], "code": "the-code"}
+    )
+    assert back.status_code == 200 and "agentos_session=" in back.headers["set-cookie"]
+
+
+def test_a_public_address_has_no_google_button_without_a_web_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = public_app(tmp_path, monkeypatch, web=False)
+    assert "Continue with Google" not in api.get("/login").text
+    assert api.get("/login/google").status_code == 404

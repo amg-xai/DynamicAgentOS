@@ -290,4 +290,8 @@ def main() -> None:
             # Behind the host's HTTPS proxy: trust its forwarded scheme and client address.
             proxy_headers=not local,
             forwarded_allow_ips="*" if not local else None,
+            # A proxy or tunnel in front (Cloudflare, Render) reuses idle connections for up to
+            # 90 s. Uvicorn's default closes them after 5 s, so a request sent on one as it
+            # closes is lost ("invalid or incomplete response"). Outlive the proxy instead.
+            timeout_keep_alive=120,
         )

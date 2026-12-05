@@ -19,6 +19,10 @@ export interface CartRun {
   state: "starting" | "waiting_for_you" | "adding" | "done" | "failed";
   message: string;
   items: CartBotItem[];
+  /** Every store run shown here (one per store). */
+  ids?: string[];
+  /** Started elsewhere (e.g. approved on your phone), not by this tab. */
+  remote?: boolean;
 }
 
 interface Status {
@@ -56,8 +60,11 @@ export function fillsCart(mission: Mission): boolean {
   if (!status?.available) return false;
   const contract = mission.planning?.contract;
   if (contract === "shopping_v1") return status.sites.includes("amazon_in");
+  // A store the bot cannot fill (e.g. Zepto) is filled on Blinkit, searched by name.
   return (
-    contract === "food_v1" && status.sites.includes(cartOf(mission).site ?? "")
+    contract === "food_v1" &&
+    (status.sites.includes(cartOf(mission).site ?? "") ||
+      status.sites.includes("blinkit"))
   );
 }
 
@@ -102,7 +109,8 @@ const finished = (r: CartRun) => r.state === "done" || r.state === "failed";
 
 /** Several store runs (Amazon, then Blinkit) shown as one: all items, one message per store. */
 function combined(runs: CartRun[]): CartRun {
-  if (runs.length === 1) return runs[0];
+  const ids = runs.map((r) => r.id).filter(Boolean);
+  if (runs.length === 1) return { ...runs[0], ids };
   const active = runs.find((r) => !finished(r)) ?? runs[runs.length - 1];
   return {
     id: active.id,
@@ -116,6 +124,7 @@ function combined(runs: CartRun[]): CartRun {
       .map((r) => `${STORES[r.site] ?? r.site}: ${r.message}`)
       .join(" "),
     items: runs.flatMap((r) => r.items),
+    ids,
   };
 }
 
@@ -160,7 +169,58 @@ export async function startCartBot(mission: Mission): Promise<void> {
 /** Whether the bot's availability is known yet (it is asked for when cards load). */
 export const cartBotKnown = () => status !== null;
 
-export const dismissCartRun = () => publish(null);
+export const dismissCartRun = () => {
+  if (run) runIds(run).forEach((id) => dismissed.add(id));
+  saveDismissed();
+  publish(null);
+};
+
+// Runs started elsewhere (a phone approval, another tab) show here too. Finished ones show
+// for a while, until you close them; one this tab started is followed by startCartBot.
+const RECENT_S = 30 * 60;
+const DISMISSED_KEY = "agentos.cartRuns.dismissed";
+const dismissed = new Set<string>(
+  JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]") as string[],
+);
+const saveDismissed = () =>
+  localStorage.setItem(
+    DISMISSED_KEY,
+    JSON.stringify([...dismissed].slice(-50)),
+  );
+const runIds = (r: CartRun) => (r.ids ?? [r.id]).filter(Boolean);
+let watching = false;
+
+/** Poll for cart runs this tab did not start, and show the newest result's. */
+export function watchCartRuns(): void {
+  if (watching) return;
+  watching = true;
+  const tick = async () => {
+    const localBusy = run !== null && !run.remote && !finished(run);
+    if (!localBusy) {
+      try {
+        const { jobs, now } = await get<{
+          jobs: (CartRun & { started: number })[];
+          now: number;
+        }>("/cart-bot/latest");
+        const fresh = jobs.filter(
+          (j) => !finished(j) || now - j.started < RECENT_S,
+        );
+        const shownHere = run !== null && fresh.every((j) => runIds(run!).includes(j.id));
+        if (
+          fresh.length > 0 &&
+          !fresh.every((j) => dismissed.has(j.id)) &&
+          (run === null || run.remote || !shownHere)
+        ) {
+          publish({ ...combined(fresh), remote: true });
+        }
+      } catch {
+        // signed out or restarting: try again on the next tick
+      }
+    }
+    window.setTimeout(() => void tick(), 4000);
+  };
+  void tick();
+}
 
 export function useCartRun(): CartRun | null {
   return useSyncExternalStore(

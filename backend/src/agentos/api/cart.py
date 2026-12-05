@@ -4,6 +4,7 @@ Starting it needs the operator role, an approved (completed) mission, live mode 
 opt-in flag. The bot stops at the cart: checking out is always yours.
 """
 
+import time
 from dataclasses import replace
 from typing import Any
 from urllib.parse import urlsplit
@@ -16,7 +17,13 @@ from agentos.domain.food import FOOD_CONTRACT
 from agentos.domain.governance import UserRole, require_operator
 from agentos.domain.missions import Mission, MissionStatus, StateConflict
 from agentos.domain.shopping import SHOPPING_CONTRACT
-from agentos.services.basket import GENERAL_STORE, named_store, split_items, store_for
+from agentos.services.basket import (
+    GENERAL_STORE,
+    GROCERY_STORE,
+    named_store,
+    split_items,
+    store_for,
+)
 from agentos.services.runtime import RuntimeRepository
 
 
@@ -41,7 +48,13 @@ def cart_items(mission: Mission) -> tuple[str, list[CartItem]]:
             for line in cart.get("lines", [])
             if line.get("query")
         ]
-        return str(cart.get("site") or ""), items
+        site = str(cart.get("site") or "")
+        if site not in BOT_SITES:
+            # The bot cannot fill that store (e.g. Zepto): Blinkit's search finds the same
+            # groceries by name. Its links and product titles are the other store's: dropped.
+            site = GROCERY_STORE
+            items = [replace(i, url=None, title=None) for i in items]
+        return site, items
     if contract == SHOPPING_CONTRACT:
         plan = cart_plan(mission)
         return plan[0] if plan else ("", [])
@@ -213,6 +226,16 @@ def cart_router(
             return {"carts": plan_view(cart_plan(repository.get(mission_id)))}
         except StateConflict as exc:
             return {"carts": [], "reason": str(exc)}
+
+    @router.get("/cart-bot/latest")
+    def latest_jobs() -> dict[str, Any]:
+        """The newest result's cart runs, so the app shows a run a phone approval started."""
+        return {"jobs": [j.view() for j in bot.latest()], "now": time.time()}
+
+    @router.get("/cart-bot/missions/{mission_id}/jobs")
+    def mission_jobs(mission_id: str) -> dict[str, Any]:
+        """The cart runs for this result, however it was approved (here or on your phone)."""
+        return {"jobs": [j.view() for j in bot.jobs_for(mission_id)]}
 
     @router.get("/cart-bot/jobs/{job_id}")
     def job(job_id: str) -> dict[str, Any]:

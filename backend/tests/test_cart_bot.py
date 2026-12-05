@@ -113,3 +113,28 @@ def test_organic_results_beat_ads() -> None:
     found[1]["title"] = "Phone cover"
     assert pick_listing(item, found) == found[0]
     assert pick_listing(CartItem(name="milk", query="milk"), found) is None
+
+
+def test_a_zepto_food_cart_is_filled_on_blinkit(api: TestClient) -> None:
+    created = api.post("/workflows/food", json={"goal": "order atta and dal from zepto"}).json()
+    api.post(f"/missions/{created['id']}/run", json={"expected_version": 1})
+    carts = api.get(f"/cart-bot/missions/{created['id']}/plan").json()["carts"]
+    assert [(c["site"], c["bot"]) for c in carts] == [("blinkit", True)]
+    # Zepto's links and titles are not Blinkit's: Blinkit's search finds each item by name.
+    assert carts[0]["items"] and not any(i["picked"] for i in carts[0]["items"])
+
+
+def test_the_app_finds_cart_runs_it_did_not_start(tmp_path: Path) -> None:
+    from agentos.adapters.cart_bot import CartBot, CartJob
+
+    bot = CartBot(tmp_path)
+    assert bot.latest() == []
+    for job in (
+        CartJob(id="a", site="blinkit", mission_id="old"),
+        CartJob(id="b", site="amazon_in", mission_id="phone"),
+        CartJob(id="c", site="blinkit", mission_id="phone"),
+    ):
+        bot._jobs[job.id] = job  # as start() records them, without opening a browser
+    assert [j.id for j in bot.latest()] == ["b", "c"]  # the newest result's runs
+    assert [j.id for j in bot.jobs_for("old")] == ["a"]
+    assert "started" in bot.latest()[0].view()

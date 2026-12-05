@@ -703,7 +703,14 @@ def create_app(
                 done.append(f"Filling your {stores} cart in AgentOS's browser window on the PC.")
             except (StateConflict, RuntimeError) as exc:
                 done.append(f"Cart not filled: {exc}.")
-        return " ".join(done)
+        summary = " ".join(done)
+        # The app shows it too, not only the phone: open the result to follow the cart.
+        autonomy_store.notify(
+            f"Approved from your phone: {mission.goal}"[:160],
+            summary or "Approved. Nothing more to run.",
+            mission_id=mission.id,
+        )
+        return summary
 
     phone_token = None if demo_root is not None else bot_token()
     phone_state = (

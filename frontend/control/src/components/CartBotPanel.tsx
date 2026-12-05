@@ -1,6 +1,6 @@
 // A small checklist while the cart bot adds your approved items, then one line: check out.
 import { useEffect } from "react";
-import { dismissCartRun, loadCartBot, useCartRun, type CartBotItem } from "@/lib/cartBot";
+import { dismissCartRun, loadCartBot, useCartRun, watchCartRuns, type CartBotItem } from "@/lib/cartBot";
 
 const STORE: Record<string, string> = { blinkit: "Blinkit", zepto: "Zepto", amazon_in: "Amazon" };
 const MARK: Record<CartBotItem["status"], string> = { waiting: "○", adding: "…", added: "✓", not_found: "✕", failed: "✕", skipped: "–" };
@@ -8,6 +8,7 @@ const MARK: Record<CartBotItem["status"], string> = { waiting: "○", adding: "�
 export default function CartBotPanel() {
   const run = useCartRun();
   useEffect(() => void loadCartBot(), []); // whether approving fills a cart, asked once at start
+  useEffect(() => watchCartRuns(), []); // runs a phone approval started show here too
   if (!run) return null;
   const store = STORE[run.site] ?? "your store";
   const added = run.items.filter((i) => i.status === "added").length;

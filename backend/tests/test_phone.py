@@ -124,6 +124,10 @@ def test_approve_a_result_from_the_phone(api: TestClient, tmp_path: Path) -> Non
     assert [a["status"] for a in actions] == ["EXECUTED"]  # the chores went on the calendar
     events = api.get(f"/missions/{mission['id']}/events").json()
     assert any(e.get("actor") == "telegram" for e in events)
+    # The app says what the phone approval did, on the result's notification.
+    notes = api.get("/notifications?limit=50").json()
+    note = next(n for n in notes if n["mission_id"] == mission["id"])
+    assert note["title"].startswith("Approved from your phone") and "Done: Add" in note["body"]
     # A used button cannot decide twice.
     fake.updates = [press(42, f"yes:{token}", message, 12)]
     asyncio.run(bridge.poll_once(0))

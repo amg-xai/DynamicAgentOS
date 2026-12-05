@@ -95,6 +95,7 @@ class CartJob:
             "state": self.state,
             "message": self.message,
             "cart_url": self.cart_url,
+            "started": self.started,
             "items": [vars(i) for i in self.items],
         }
 
@@ -214,6 +215,20 @@ class CartBot:
 
     def job(self, job_id: str) -> CartJob | None:
         return self._jobs.get(job_id)
+
+    def jobs_for(self, mission_id: str) -> list[CartJob]:
+        """This mission's latest run per store, oldest first (e.g. one started by a phone
+        approval), so the app can show it wherever the result was approved."""
+        latest: dict[str, CartJob] = {}
+        for job in self._jobs.values():  # in start order
+            if job.mission_id == mission_id:
+                latest[job.site] = job
+        return list(latest.values())
+
+    def latest(self) -> list[CartJob]:
+        """The runs of the most recently started result (empty before the first run)."""
+        last = next(reversed(self._jobs.values()), None)
+        return self.jobs_for(last.mission_id) if last else []
 
     def start(self, site: str, mission_id: str, items: list[CartItem]) -> CartJob:
         if site not in BOT_SITES:
